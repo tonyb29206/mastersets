@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Master Sets">
+<meta name="theme-color" content="#e3350d">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<link rel="icon" href="data:image/png;base64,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">
+<title>Master Sets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a collector's binder — brisk, tactile, a little playful
+   IDEA: the binder page with card pockets you tick off
+   PICTURE: card grid with variant chips, progress as a filling bar
+   COLOUR and TYPE: Poké Ball red, white, ink, one yellow accent; Rubik
+   LAYOUT: red top band, saved lists as tiles, list view grouped by set */
+:root{color-scheme:light dark;
+  --red:#e3350d;--red2:#b8280a;--yel:#ffcb05;
+  --bg:light-dark(#f4f2ef,#141416);--panel:light-dark(#ffffff,#1f1f23);
+  --ink:light-dark(#1d1d1f,#f1f1f3);--mute:light-dark(#6b6b72,#a2a2aa);
+  --line:light-dark(#e4e1dc,#323238);--chip:light-dark(#f1efec,#2a2a30);
+  --own:light-dark(#1f8a4c,#3fcf7d)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.top{position:sticky;top:0;z-index:20;background:var(--red);color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));box-shadow:0 2px 0 var(--red2)}
+.top h1{flex:1;margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;flex:none}
+.ib[hidden]{display:none}
+.ib svg{width:22px;height:22px}
+main{max-width:1240px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-left)) 40px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+.add{display:flex;gap:8px;flex-wrap:wrap}
+.add input{flex:1 1 200px}
+input[type=text],input[type=search],input[type=password]{height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;font-size:16px;width:100%}
+.btn{height:46px;border:0;border-radius:12px;padding:0 16px;font-weight:700;background:var(--red);color:#fff;white-space:nowrap}
+.btn.alt{background:var(--chip);color:var(--ink)}
+.btn.small{height:40px;padding:0 12px;font-size:15px}
+.btn.danger{background:transparent;color:var(--red);border:1px solid var(--red)}
+.btn:disabled{opacity:.5}
+h2{font-size:20px;margin:24px 2px 10px;font-weight:700}
+.hint{color:var(--mute);font-size:14px;margin:8px 2px 0}
+.lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.tile{display:flex;gap:12px;align-items:center;text-align:left;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px}
+.tile img,.tile .ph{width:58px;height:80px;border-radius:6px;object-fit:cover;background:var(--chip);flex:none}
+.tile b{display:block;font-size:18px}
+.tile>span{display:block}
+.tile small{color:var(--mute);font-size:14px}
+.bar{display:block;height:10px;border-radius:99px;background:var(--chip);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--red),#ff6a3d);border-radius:99px;transition:width .4s}
+.bar.done i{background:var(--own)}
+.empty{text-align:center;padding:36px 16px;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+.sum{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:end}
+.big{font-size:clamp(40px,9vw,56px);font-weight:800;line-height:1;color:var(--red)}
+.sum .lbl{font-size:15px;color:var(--mute)}
+.sum .bar{grid-column:1/-1;height:12px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;flex:1 1 280px}
+.seg button{flex:1;border:0;background:transparent;border-radius:9px;height:40px;font-weight:500;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--panel);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.tools input{flex:1 1 200px;height:46px}
+.set{margin-top:22px}
+.set header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:2px solid var(--line);padding:0 2px 6px;margin-bottom:10px}
+.set h3{margin:0;font-size:17px}
+.set header span{color:var(--mute);font-size:14px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+@media(max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.card.complete{border-color:var(--own)}
+.card .art{border:0;padding:0;background:var(--chip);border-radius:8px;aspect-ratio:63/88;overflow:hidden;width:100%;position:relative}
+.card .art img{width:100%;height:100%;object-fit:cover;display:block}
+.card .art .no{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--mute);padding:8px}
+.card .nm{font-weight:700;font-size:15px;line-height:1.25}
+.card .meta{font-size:13px;color:var(--mute);line-height:1.3}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1.5px solid var(--line);background:var(--chip);border-radius:99px;min-height:34px;padding:4px 10px;font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:5px}
+.chip::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--mute);flex:none}
+.chip[aria-pressed=true]{background:var(--own);border-color:var(--own);color:#fff}
+.chip[aria-pressed=true]::before{border-color:#fff;background:#fff;box-shadow:inset 0 0 0 3px var(--own)}
+select{height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;width:100%}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:12px}
+.pk{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:5px;display:flex;flex-direction:column;gap:3px;text-align:left;font-size:13px;line-height:1.25}
+.pk img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:var(--chip)}
+.pk small{color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.pk:disabled{opacity:.55}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.seg.kinds button{font-size:14px;padding:0 4px}
+.loading{display:flex;gap:12px;align-items:center;padding:24px 4px;color:var(--mute)}
+.spin{width:28px;height:28px;border-radius:50%;border:4px solid var(--chip);border-top-color:var(--red);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}.bar i{transition:none}}
+.scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--panel);width:min(560px,100%);max-height:90vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.scrim{align-items:center}.sheet{border-radius:22px}}
+.sheet h3{margin:0 0 12px;font-size:20px}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.sheet .row .btn{flex:1}
+.sheet label.opt{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px}
+.sheet label.opt input{width:22px;height:22px;accent-color:var(--red)}
+.sheet .lg{width:100%;max-width:360px;display:block;margin:0 auto 12px;border-radius:14px}
+.sheet p{margin:6px 0;color:var(--mute)}
+.field{margin-top:12px}
+.field span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;font-size:15px;max-width:calc(100% - 24px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast button{flex:none;white-space:nowrap;border:0;background:var(--yel);color:#1d1d1f;border-radius:10px;height:36px;padding:0 12px;font-weight:700}
+.err{color:var(--red);font-weight:500}
+#print{display:none}
+@media print{
+  body{background:#fff;color:#000;font-size:11pt;padding:0}
+  body>*:not(#print){display:none!important}
+  #print{display:block}
+  #print h1{font-size:20pt;margin:0}
+  #print .sub{color:#444;margin:2pt 0 10pt;font-size:10pt}
+  #print h2{font-size:12pt;margin:12pt 0 4pt;border-bottom:1.5pt solid #000;padding-bottom:2pt;break-after:avoid}
+  #print table{width:100%;border-collapse:collapse;font-size:10pt}
+  #print td{border-bottom:.5pt solid #bbb;padding:3pt 4pt;vertical-align:middle}
+  #print tr{break-inside:avoid}
+  #print .bx{width:16pt}
+  #print .bx i{display:inline-block;width:10pt;height:10pt;border:1pt solid #000}
+  #print .bx i.x{background:#000}
+  #print .n{width:52pt;white-space:nowrap}
+  #print .v{width:100pt}
+  #print .r{width:110pt;color:#444}
+  #print.binder .bpage{display:grid;grid-template-columns:repeat(3,63mm);grid-auto-rows:88mm;justify-content:center;break-after:page;page-break-after:always}
+  #print.binder .bpage:last-child{break-after:auto;page-break-after:auto}
+  #print .ph{position:relative;overflow:hidden;border:.25mm dashed #888;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #print.look-faded .ph img{filter:grayscale(1);opacity:.35}
+  #print .lab{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:.3mm solid #000;padding:1.5mm 2mm;font-size:7.5pt;line-height:1.25;text-align:center}
+  #print .lab b{display:block;font-size:9pt}
+  #print .lab span,#print .lab em{display:block}
+  #print .lab em{font-style:normal;font-weight:700;color:#e3350d}
+  #print .ph.txt{display:flex;align-items:center;justify-content:center}
+  #print .ph.txt .lab{position:static;border:0;font-size:9pt}
+  #print .ph.txt .lab b{font-size:13pt;margin-bottom:2mm}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="ib" id="backBtn" aria-label="Back" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="title">Master Sets</h1>
+  <button class="ib" id="setBtn" aria-label="Settings and backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg></button>
+</header>
+<main id="app"></main>
+<section id="print" aria-hidden="true"></section>
+<script>
+{
+const KEY = 'mastersets.v1';
+const DEX = 'https://api.tcgdex.net/v2/en';
+const VAR = {
+  '1stEditionNormal':'1st Edition','1stEditionHolofoil':'1st Ed. Holo','unlimited':'Unlimited',
+  'unlimitedHolofoil':'Unlimited Holo','normal':'Normal','holofoil':'Holo','reverseHolofoil':'Reverse Holo',
+  'wPromo':'W Stamp Promo','card':'Standard'
+};
+const VORDER = Object.keys(VAR);
+const vlabel = (v, c) => (c && c.variants && v === 'normal' && c.variants.includes('1stEditionNormal')) ? 'Unlimited'
+  : (c && c.variants && v === 'holofoil' && c.variants.includes('1stEditionHolofoil')) ? 'Unlimited Holo'
+  : VAR[v] || (String(v).startsWith('x:') ? String(v).slice(2) : String(v).replace(/^1stEdition/, '1st Edition ').replace(/([a-z])([A-Z])/g, '$1 $2')
+  .replace(/holofoil/ig, 'Holo').replace(/\s+/g, ' ').trim().replace(/\b[a-z]/g, c => c.toUpperCase()));
+const vrank = v => { const i = VORDER.indexOf(v); return i < 0 ? 100 : i; };
+const vsort = arr => [...new Set(arr)].sort((a,b) => vrank(a) - vrank(b));
+const OLDV = { unlimited: 'normal', unlimitedHolofoil: 'holofoil' };   /* old-API names -> TCGdex names */
+const app = document.getElementById('app');
+const titleEl = document.getElementById('title');
+const backBtn = document.getElementById('backBtn');
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+/* ---------- storage ---------- */
+let db = { lists: [], sets: {} };
+try { const raw = localStorage.getItem(KEY); if (raw) db = Object.assign(db, JSON.parse(raw)); } catch (e) {}
+['apiKey','source','sdxKey','sdxTeam'].forEach(k => delete db[k]);    /* old sources removed */
+db.sets = db.sets || {};
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { toast('Could not save on this device. Export a backup from Settings.'); }
+};
+
+let view = { name: 'home' };
+let filter = 'need', query = '', busy = null, undoState = null, toastTimer;
+
+/* ---------- TCGdex ---------- */
+async function get(path, tries = 2) {
+  for (let i = 0; i < tries; i++) {
+    let r;
+    try { r = await fetch(DEX + path); }
+    catch (e) { if (i === tries - 1) throw new Error('Could not reach TCGdex. Check your connection and try again.'); await new Promise(z => setTimeout(z, 800)); continue; }
+    if (r.status === 404) return null;
+    if (r.ok) return r.json();
+    if (i === tries - 1) throw new Error('TCGdex answered ' + r.status + '. Try again in a little while.');
+    await new Promise(z => setTimeout(z, 1200));
+  }
+}
+async function pool(items, n, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) { const k = i++; try { out[k] = await fn(items[k], k); } catch (e) { out[k] = null; } }
+  }));
+  return out;
+}
+/* picture fallbacks: the old pokemontcg.io image server uses its own set codes, e.g. sv03.5 -> sv3pt5, sm7.5 -> sm75 */
+function ptcgPics(setId, localId) {
+  if (!setId || !localId) return { s: [], l: [] };
+  const base = String(setId).toLowerCase().replace(/([a-z])0+(\d)/g, '$1$2');
+  const sets = [...new Set([base.replace('.', 'pt'), base.replace('.', ''), base])];
+  const n = /^\d+$/.test(localId) ? String(+localId) : String(localId);
+  return { s: sets.map(s => `https://images.pokemontcg.io/${s}/${n}.png`), l: sets.map(s => `https://images.pokemontcg.io/${s}/${n}_hires.png`) };
+}
+async function setInfo(id) {
+  if (db.sets[id]) return db.sets[id];
+  const s = await get('/sets/' + encodeURIComponent(id));
+  const info = s ? { name: s.name, series: (s.serie && s.serie.name) || '', date: String(s.releaseDate || '').replace(/\//g, '-'),
+    total: s.cardCount && (s.cardCount.official || s.cardCount.total) } : { name: id, series: '', date: '', total: '' };
+  db.sets[id] = info; return info;
+}
+function dexVariants(v) {
+  if (!v) return ['card'];
+  const out = [];
+  if (v.firstEdition) out.push(v.holo ? '1stEditionHolofoil' : '1stEditionNormal');
+  if (v.normal) out.push('normal');
+  if (v.holo) out.push('holofoil');
+  if (v.reverse) out.push('reverseHolofoil');
+  if (v.wPromo) out.push('wPromo');
+  return out.length ? vsort(out) : ['card'];
+}
+async function cardFull(brief) {
+  const c = await get('/cards/' + encodeURIComponent(brief.id));
+  const setId = (c && c.set && c.set.id) || brief.id.split('-').slice(0, -1).join('-');
+  const set = await setInfo(setId);
+  const localId = (c && c.localId) || brief.localId;
+  const imgBase = (c && c.image) || brief.image;
+  const alt = ptcgPics(setId, localId);
+  return {
+    id: brief.id, name: (c && c.name) || brief.name, num: localId, rarity: (c && c.rarity) || '', type: (c && c.category) || '',
+    set: { id: setId, name: (c && c.set && c.set.name) || set.name, series: set.series, date: set.date,
+      total: (c && c.set && c.set.cardCount && c.set.cardCount.official) || set.total },
+    imgs: [...(imgBase ? [imgBase + '/low.webp'] : []), ...alt.s],
+    lgs: [...(imgBase ? [imgBase + '/high.webp'] : []), ...alt.l],
+    variants: dexVariants(c && c.variants)
+  };
+}
+/* returns { cards: full details for matches not in skip, ids: every matching id } */
+async function findCards(name, onProg, skip = new Set()) {
+  const target = ' ' + clean(name) + ' ';
+  const words = clean(name).split(' ').filter(Boolean).sort((a,b) => b.length - a.length);
+  if (!words.length) return { cards: [], ids: [] };
+  const w = words[0], tries = [w];
+  if (w.length > 4) tries.push(w.slice(0, 4));
+  for (const t of tries) {
+    const list = await get('/cards?name=' + encodeURIComponent(t)) || [];
+    const hit = list.filter(c => (' ' + clean(c.name) + ' ').includes(target));
+    if (!hit.length) continue;
+    const todo = hit.filter(c => !skip.has(c.id)); let done = 0;
+    onProg && onProg(0, todo.length);
+    const cards = await pool(todo, 6, async b => { const f = await cardFull(b); onProg && onProg(++done, todo.length); return f; });
+    save();
+    return { cards: cards.filter(Boolean), ids: hit.map(c => c.id) };
+  }
+  return { cards: [], ids: [] };
+}
+/* every picture to try for a card, best first */
+function pics(c, big) {
+  const a = [c.photo, ...((big ? c.lgs : c.imgs) || []), ...((big ? c.imgs : c.lgs) || []), big ? c.lg : c.img, big ? c.img : c.lg];
+  return [...new Set(a.filter(Boolean))];
+}
+function imgTag(c, big, extra = '') {
+  const p = pics(c, big); if (!p.length) return '';
+  return `<img src="${esc(p[0])}" data-alt="${esc(p.slice(1).join(' '))}" alt="" ${extra}>`;
+}
+/* when a picture fails, try the next source; when all fail, remove it so the name placeholder shows */
+document.addEventListener('error', e => {
+  const im = e.target; if (!im || im.tagName !== 'IMG' || im.dataset.alt === undefined) return;
+  const rest = im.dataset.alt ? im.dataset.alt.split(' ') : [];
+  if (rest.length) { im.dataset.alt = rest.slice(1).join(' '); im.src = rest[0]; }
+  else { im.dataset.dead = '1'; im.style.display = 'none'; if (im.parentElement && im.parentElement.classList.contains('ph')) im.parentElement.classList.add('txt'); }
+}, true);
+const matchKey = c => clean(c.set.name) + '|' + (parseInt(String(c.num).replace(/^\D+/, ''), 10) || clean(c.num)) + '|' + clean(c.name);
+/* ---------- Pokédex lists (names from PokeAPI) ---------- */
+const GENS = [[151,'Kanto'],[251,'Johto'],[386,'Hoenn'],[493,'Sinnoh'],[649,'Unova'],[721,'Kalos'],[809,'Alola'],[905,'Galar'],[1025,'Paldea']];
+const genOf = id => { const i = GENS.findIndex(g => id <= g[0]); return i < 0 ? { n: 10, region: 'New Pokémon' } : { n: i + 1, region: GENS[i][1] }; };
+const DEXNAME = { 'nidoran-f':'Nidoran♀','nidoran-m':'Nidoran♂','mr-mime':'Mr. Mime','mime-jr':'Mime Jr.','mr-rime':'Mr. Rime','farfetchd':"Farfetch'd",
+  'sirfetchd':"Sirfetch'd",'type-null':'Type: Null','flabebe':'Flabébé','ho-oh':'Ho-Oh','porygon-z':'Porygon-Z','jangmo-o':'Jangmo-o',
+  'hakamo-o':'Hakamo-o','kommo-o':'Kommo-o','wo-chien':'Wo-Chien','chien-pao':'Chien-Pao','ting-lu':'Ting-Lu','chi-yu':'Chi-Yu' };
+const prettyName = s => DEXNAME[s] || s.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+const pad3 = n => String(n).padStart(3, '0');
+function dexSlot(id, slug) {
+  const g = genOf(id), art = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+  return { id: 'dex-' + id, dex: id, name: prettyName(slug), num: String(id), rarity: '', type: 'dex',
+    set: { id: 'gen' + g.n, name: `Generation ${g.n} · ${g.region}`, series: '', date: 'gen' + String(g.n).padStart(2, '0'), total: '' },
+    art, imgs: [art], lgs: [art], variants: ['card'] };
+}
+async function loadDex(from, to) {
+  let r;
+  try { r = await fetch('https://pokeapi.co/api/v2/pokemon-species?limit=2000'); } catch (e) { r = null; }
+  if (!r || !r.ok) throw new Error('Could not load the Pokédex from PokeAPI. Check your connection.');
+  const j = await r.json();
+  return (j.results || []).map(s => ({ id: +((s.url.match(/\/(\d+)\/?$/) || [])[1]), slug: s.name }))
+    .filter(s => s.id >= from && s.id <= to).map(s => dexSlot(s.id, s.slug));
+}
+/* ---------- whole-set lists ---------- */
+let setsCache = null;
+async function loadSets() {
+  if (!setsCache) setsCache = (await get('/sets') || []).slice().reverse();     /* newest first */
+  return setsCache;
+}
+async function setCards(setId, onProg, skip = new Set()) {
+  const s = await get('/sets/' + encodeURIComponent(setId));
+  if (!s) throw new Error('TCGdex has no set with that name.');
+  db.sets[setId] = { name: s.name, series: (s.serie && s.serie.name) || '', date: String(s.releaseDate || '').replace(/\//g, '-'),
+    total: s.cardCount && (s.cardCount.official || s.cardCount.total) };
+  const todo = (s.cards || []).filter(c => !skip.has(c.id)); let done = 0;
+  onProg && onProg(0, todo.length);
+  const cards = await pool(todo, 6, async b => { const f = await cardFull(b); onProg && onProg(++done, todo.length); return f; });
+  save();
+  return { name: s.name, cards: cards.filter(Boolean) };
+}
+/* ---------- text shown for a card ---------- */
+const numText = c => c.dex ? 'No. ' + pad3(c.dex) : c.num ? '#' + c.num + (c.set.total ? '/' + c.set.total : '') : '';
+function metaText(c) {
+  if (c.dex) return numText(c) + (c.pick ? ' · ' + c.pick.set + ' #' + c.pick.num : '');
+  return [numText(c), c.rarity].filter(Boolean).join(' · ');
+}
+function setLine(c) {
+  if (c.dex) return c.pick ? `${c.pick.set} · #${c.pick.num}` : numText(c);
+  return [c.manual && c.set.name === 'Added by hand' ? '' : c.set.name, numText(c)].filter(Boolean).join(' · ');
+}
+function gimg(c) {
+  const parts = c.dex ? [c.name, c.pick && c.pick.set, c.pick && c.pick.num] : [c.name, !(c.manual && c.set.name === 'Added by hand') && c.set.name, c.num && c.num + (c.set.total ? '/' + c.set.total : '')];
+  return 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(parts.filter(Boolean).join(' ') + ' pokemon card');
+}
+/* ---------- card search sheet (add to a list, or choose a card for a Pokédex slot) ---------- */
+function chooser(list, o) {
+  sheet(`<h3>${esc(o.title)}</h3>
+    <form class="add" id="chF"><input type="search" id="chQ" value="${esc(o.q || '')}" placeholder="Card name, e.g. Pikachu or Boss's Orders" enterkeyhint="search" autocomplete="off"><button class="btn small">Search</button></form>
+    <div id="chR" class="pick"></div>
+    ${o.manual ? `<div class="row"><button class="btn alt" id="mnB">Can't find it? Add a card by hand</button></div>` : ''}
+    <div class="row"><button class="btn alt" data-close>Done</button></div>`,
+  el => {
+    const f = el.querySelector('#chF'), R = el.querySelector('#chR');
+    let found = [];
+    const run = async () => {
+      const q = f.chQ.value.trim(); if (!q) return;
+      R.innerHTML = '<div class="loading"><span class="spin"></span>Searching TCGdex…</div>';
+      try {
+        const tgt = clean(q), w = tgt.split(' ').sort((a,b) => b.length - a.length)[0] || q;
+        const keep = c => o.exact ? (' ' + clean(c.name) + ' ').includes(' ' + tgt + ' ') : clean(c.name).includes(tgt);
+        found = (await get('/cards?name=' + encodeURIComponent(w)) || []).filter(keep);
+        if (!found.length && w.length > 4) found = (await get('/cards?name=' + encodeURIComponent(w.slice(0, 4))) || []).filter(keep);
+        if (!found.length) { R.innerHTML = `<p>No cards found for “${esc(q)}”.${o.manual ? ' You can add it by hand below.' : ''}</p>`; return; }
+        const shown = found.slice(0, 150);
+        R.innerHTML = shown.map((b, i) => {
+          const setId = b.id.split('-').slice(0, -1).join('-'), alt = ptcgPics(setId, b.localId);
+          const pc = { imgs: [...(b.image ? [b.image + '/low.webp'] : []), ...alt.s] };
+          const inList = list.cards.some(c => c.id === b.id);
+          return `<button class="pk" data-i="${i}" ${inList && !o.pick ? 'disabled' : ''}>${imgTag(pc, false, 'loading="lazy"')}<b>${esc(b.name)}</b><small>${esc(inList && !o.pick ? 'In list' : b.id)}</small></button>`;
+        }).join('') + (found.length > 150 ? `<p style="grid-column:1/-1">Showing 150 of ${found.length}. Type more of the name to narrow it down.</p>` : '');
+        R.querySelectorAll('[data-i]').forEach(btn => btn.onclick = async () => {
+          btn.disabled = true; const sm = btn.querySelector('small'); sm.textContent = 'Adding…';
+          try { await o.onPick(shown[+btn.dataset.i]); sm.textContent = o.pick ? 'Chosen' : 'Added'; }
+          catch (e) { btn.disabled = false; sm.textContent = 'Try again'; toast(e.message || 'Could not add that card.'); }
+        });
+      } catch (e) { R.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    };
+    f.onsubmit = e => { e.preventDefault(); run(); };
+    if (o.q) run();
+    const mn = el.querySelector('#mnB'); if (mn) mn.onclick = () => manualSheet(list, f.chQ.value.trim());
+  });
+}
+function addCards(list) {
+  chooser(list, { title: 'Add cards', q: list.kind === 'master' ? list.name : '', manual: true, exact: false,
+    onPick: async b => {
+      if (list.cards.some(c => c.id === b.id)) throw new Error('Already in this list.');
+      const full = await cardFull(b); save();
+      list.cards.push(full); sortCards(list.cards); list.updated = Date.now(); save(); renderList();
+      toast(`${full.name} added`);
+    } });
+}
+function pickForSlot(list, c) {
+  chooser(list, { title: `Choose a ${c.name} card`, q: c.name, exact: true, pick: true,
+    onPick: async b => {
+      const full = await cardFull(b); save();
+      c.pick = { id: full.id, set: full.set.name, num: full.num + (full.set.total ? '/' + full.set.total : ''), rarity: full.rarity };
+      c.imgs = [...full.imgs, c.art]; c.lgs = [...full.lgs, c.art];
+      save(); closeSheet(); drawCards(list); detail(list, c.id);
+    } });
+}
+function manualSheet(list, name) {
+  sheet(`<h3>Add a card by hand</h3>
+    <p>For cards TCGdex doesn't have. You can add a picture next.</p>
+    <div class="field"><span>Card name</span><input type="text" id="mN" value="${esc(name || (list.kind === 'master' ? list.name : ''))}" autocapitalize="words"></div>
+    <div class="field"><span>Set (optional)</span><input type="text" id="mS" placeholder="e.g. Surging Sparks" autocapitalize="words"></div>
+    <div class="field"><span>Card number (optional)</span><input type="text" id="mU" placeholder="e.g. 063/191"></div>
+    <div class="field"><span>Release year (optional, for sorting)</span><input type="text" id="mY" inputmode="numeric" maxlength="4"></div>
+    <div class="row"><button class="btn alt" data-close>Cancel</button><button class="btn" id="mGo">Add card</button></div>`,
+  el => {
+    el.querySelector('#mGo').onclick = () => {
+      const nm = el.querySelector('#mN').value.trim(); if (!nm) return el.querySelector('#mN').focus();
+      const sn = el.querySelector('#mS').value.trim(), [num, tot] = el.querySelector('#mU').value.trim().replace(/^#/, '').split('/');
+      const yr = el.querySelector('#mY').value.trim();
+      const same = sn && list.cards.find(c => clean(c.set.name) === clean(sn));
+      const set = same ? same.set : { id: 'm-' + (clean(sn) || 'hand').replace(/ /g, '-'), name: sn || 'Added by hand', series: '', date: /^\d{4}$/.test(yr) ? yr + '-12-31' : '', total: tot || '' };
+      const card = { id: 'm-' + uid(), manual: true, name: nm, num: (num || '').trim(), rarity: '', type: '', set, imgs: [], lgs: [], variants: ['card'] };
+      list.cards.push(card); sortCards(list.cards); list.updated = Date.now(); save(); renderList(); detail(list, card.id);
+    };
+  });
+}
+const numKey = n => { const m = String(n).match(/^(\D*)(\d+)(.*)$/); return m ? [m[1], +m[2], m[3]] : [String(n), 0, '']; };
+function sortCards(cards) {
+  return cards.sort((a,b) => (a.set.date||'').localeCompare(b.set.date||'') || a.set.id.localeCompare(b.set.id) || (() => {
+    const x = numKey(a.num), y = numKey(b.num);
+    return x[0].localeCompare(y[0]) || x[1]-y[1] || x[2].localeCompare(y[2]);
+  })());
+}
+
+/* ---------- list math ---------- */
+const getList = id => db.lists.find(l => l.id === id);
+function itemsOf(list, card) { return list.variants ? card.variants : ['any']; }
+function isOwned(list, card, v) {
+  if (v === 'any') return !!list.owned[card.id + '|any'] || card.variants.some(x => list.owned[card.id + '|' + x]);
+  return !!list.owned[card.id + '|' + v];
+}
+function cardState(list, card) {
+  const its = itemsOf(list, card); const got = its.filter(v => isOwned(list, card, v)).length;
+  return { total: its.length, got };
+}
+function stats(list) {
+  let total = 0, got = 0;
+  for (const c of list.cards) { if (list.hidden[c.id]) continue; const s = cardState(list, c); total += s.total; got += s.got; }
+  return { total, got, need: total - got, pct: total ? Math.round(got / total * 100) : 0 };
+}
+
+/* ---------- UI helpers ---------- */
+function toast(msg, action) {
+  document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role','status');
+  const s = document.createElement('span'); s.textContent = msg; t.append(s);
+  if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = () => { action.fn(); t.remove(); }; t.append(b); }
+  document.body.append(t); toastTimer = setTimeout(() => t.remove(), action ? 6000 : 3500);
+}
+function sheet(html, bind) {
+  closeSheet();
+  const s = document.createElement('div'); s.className = 'scrim';
+  s.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  s.addEventListener('click', e => { if (e.target === s || e.target.closest('[data-close]')) closeSheet(); });
+  document.body.append(s); bind && bind(s.firstElementChild);
+  s.querySelector('input,button')?.focus({ preventScroll: true });
+}
+function closeSheet() { document.querySelector('.scrim')?.remove(); }
+function ask(msg, okLabel) {
+  return new Promise(res => sheet(`<h3>${esc(msg)}</h3><div class="row"><button class="btn alt" data-close>Cancel</button><button class="btn" id="okA">${esc(okLabel)}</button></div>`,
+    el => { el.querySelector('#okA').onclick = () => { closeSheet(); res(true); }; el.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => res(false))); }));
+}
+
+/* ---------- home ---------- */
+let newKind = 'master';
+const KINDS = {
+  master: ['Pokémon', 'Type a Pokémon and every English card it appears on is pulled in, with each printing (holo, reverse holo, 1st edition).'],
+  set: ['Whole set', 'Pick a set and get its complete master list: every card and every printing.'],
+  dex: ['Pokédex', 'One slot for every Pokémon. Tick a slot when you own any card of it, and choose which card fills it if you like.'],
+  custom: ['Custom', 'An empty list you fill yourself: search any card (Pokémon, trainers, energy) or add one by hand.']
+};
+function renderHome() {
+  view = { name: 'home' }; titleEl.textContent = 'Master Sets'; backBtn.hidden = true;
+  const lists = db.lists.slice().sort((a,b) => (b.updated||0) - (a.updated||0));
+  app.innerHTML = `
+    <form class="panel" id="addForm">
+      <div style="font-weight:700;font-size:18px">Start a new list</div>
+      <div class="seg kinds" role="group" aria-label="List type" style="margin:10px 0 4px">
+        ${Object.entries(KINDS).map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${newKind === k}">${v[0]}</button>`).join('')}
+      </div>
+      <p class="hint" style="margin:6px 2px 10px">${KINDS[newKind][1]}</p>
+      ${newKind === 'master' ? `<div class="add"><input type="text" id="pk" placeholder="e.g. Pikachu, Mr. Mime, Umbreon" autocomplete="off" autocapitalize="words" enterkeyhint="search"><button class="btn" id="goBtn">Find cards</button></div>`
+      : newKind === 'set' ? `<div class="add"><input type="search" id="setF" placeholder="Filter sets, e.g. Surging" autocomplete="off"></div>
+          <div class="add" style="margin-top:8px"><select id="setS" aria-label="Set"><option>Loading sets…</option></select><button class="btn" id="goBtn">Build list</button></div>`
+      : newKind === 'dex' ? `<div class="add"><select id="dexR" aria-label="Which Pokémon">
+          <option value="1-99999">Every Pokémon (National Pokédex)</option>
+          ${GENS.map((g, i) => `<option value="${i ? GENS[i-1][0] + 1 : 1}-${g[0]}">Generation ${i + 1} · ${g[1]} (#${i ? GENS[i-1][0] + 1 : 1}–${g[0]})</option>`).join('')}
+        </select><button class="btn" id="goBtn">Build Pokédex</button></div>`
+      : `<div class="add"><input type="text" id="cuN" placeholder="List name, e.g. Illustration rares" autocapitalize="sentences"><button class="btn" id="goBtn">Create list</button></div>`}
+      <div id="addStatus"></div>
+    </form>
+    <h2>Your lists</h2>
+    ${lists.length ? `<div class="lists">${lists.map(l => {
+      const s = stats(l); const pic = l.cards.find(c => !l.hidden[c.id] && cardState(l,c).got < cardState(l,c).total) || l.cards[l.cards.length-1];
+      const kind = { set: 'Set', dex: 'Pokédex', custom: 'Custom' }[l.kind];
+      return `<button class="tile" data-open="${esc(l.id)}">${pic && pics(pic).length ? imgTag(pic, false, 'loading="lazy"') : '<span class="ph"></span>'}
+        <span style="flex:1"><b>${esc(l.name)}</b><small>${kind ? kind + ' · ' : ''}${!s.total ? 'Empty' : s.need ? `${s.need} still needed` : 'Complete!'} · ${s.got}/${s.total}</small>
+        <span class="bar ${s.need || !s.total ? '' : 'done'}"><i style="width:${s.pct}%"></i></span></span></button>`; }).join('')}</div>`
+    : `<div class="panel empty"><b>No lists yet</b>Start your first list above.</div>`}`;
+  const form = app.querySelector('#addForm'), st = form.querySelector('#addStatus'), go = form.querySelector('#goBtn');
+  form.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { newKind = b.dataset.k; renderHome(); });
+  const prog = msg => { st.innerHTML = `<div class="loading"><span class="spin"></span><span id="prog">${esc(msg)}</span></div>`; };
+  const progN = (n, t) => { const p = st.querySelector('#prog'); if (p) p.textContent = `Loading card details… ${n} of ${t}`; };
+  const make = (extra) => {
+    const list = Object.assign({ id: uid(), kind: newKind, created: Date.now(), updated: Date.now(), refreshed: Date.now(), variants: true, cards: [], owned: {}, hidden: {} }, extra);
+    sortCards(list.cards); db.lists.push(list); save(); filter = list.cards.length ? 'need' : 'all'; openList(list.id);
+  };
+  if (newKind === 'set') {
+    const sel = form.querySelector('#setS'), fl = form.querySelector('#setF');
+    const fill = () => { const q = clean(fl.value); const ok = (setsCache || []).filter(x => !q || clean(x.name + ' ' + x.id).includes(q));
+      sel.innerHTML = ok.length ? ok.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.cardCount && x.cardCount.total ? ` (${x.cardCount.total} cards)` : ''}</option>`).join('') : '<option value="">No sets match</option>'; };
+    loadSets().then(fill).catch(e => { sel.innerHTML = '<option value="">Could not load sets</option>'; st.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+    fl.oninput = fill;
+  }
+  form.onsubmit = async e => {
+    e.preventDefault(); if (busy) return;
+    try {
+      if (newKind === 'master') {
+        const name = form.pk.value.trim(); if (!name) return form.pk.focus();
+        const dup = db.lists.find(l => (l.kind || 'master') === 'master' && clean(l.name) === clean(name));
+        if (dup) return openList(dup.id);
+        busy = true; go.disabled = true; prog(`Searching every set for ${name}…`);
+        const { cards } = await findCards(name, progN);
+        if (!cards.length) { st.innerHTML = `<p class="err">No cards found named “${esc(name)}”. Check the spelling, or start a Custom list and add it by hand.</p>`; return; }
+        make({ name: name.replace(/\b\w/g, c => c.toUpperCase()), cards });
+      } else if (newKind === 'set') {
+        const id = form.querySelector('#setS').value; if (!id) return;
+        const dup = db.lists.find(l => l.kind === 'set' && l.setId === id);
+        if (dup) return openList(dup.id);
+        busy = true; go.disabled = true; prog('Loading the set…');
+        const r = await setCards(id, progN);
+        make({ name: r.name, setId: id, cards: r.cards });
+      } else if (newKind === 'dex') {
+        const sel = form.querySelector('#dexR'), [from, to] = sel.value.split('-').map(Number);
+        busy = true; go.disabled = true; prog('Loading the Pokédex…');
+        const cards = await loadDex(from, to);
+        if (!cards.length) throw new Error('PokeAPI returned no Pokémon. Try again later.');
+        make({ name: 'Pokédex: ' + sel.selectedOptions[0].textContent.replace(/ \(.*$/, '').replace(/^Generation \d+ · /, ''), cards, variants: false });
+      } else {
+        const name = form.cuN.value.trim(); if (!name) return form.cuN.focus();
+        make({ name, variants: false });
+        setTimeout(() => addCards(getList(view.id)), 50);
+      }
+    } catch (err) {
+      st.innerHTML = `<p class="err">${esc(err.message || 'Could not reach the card database. Check your connection.')}</p>`;
+    } finally { busy = null; go.disabled = false; }
+  };
+  app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openList(b.dataset.open));
+}
+
+/* ---------- list ---------- */
+function openList(id) { view = { name: 'list', id }; query = ''; renderList(); window.scrollTo(0,0); }
+function renderList() {
+  const list = getList(view.id); if (!list) return renderHome();
+  titleEl.textContent = list.name; backBtn.hidden = false;
+  const s = stats(list);
+  app.innerHTML = `
+    <section class="panel sum">
+      <div class="big" id="needN">${s.need}</div>
+      <div><div style="font-weight:700;font-size:18px">${list.kind === 'dex' ? (s.need === 1 ? 'Pokémon' : 'Pokémon') : (s.need === 1 ? 'card' : 'cards')} still needed</div><div class="lbl" id="gotN">${s.got} of ${s.total} owned · ${s.pct}%</div></div>
+      <div class="bar ${s.need ? '' : 'done'}" id="sumBar"><i style="width:${s.pct}%"></i></div>
+    </section>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Show">
+        ${[['need','Need'],['owned','Owned'],['all','All'],['hidden','Hidden']].map(([k,t]) => `<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('')}
+      </div>
+      <input type="search" id="q" placeholder="Filter by set, number, rarity" value="${esc(query)}" aria-label="Filter cards">
+    </div>
+    <div class="tools">
+      <button class="btn small" id="printBtn">Print checklist</button>
+      ${list.kind !== 'dex' ? '<button class="btn small alt" id="addBtn">Add cards</button>' : ''}
+      ${(list.kind || 'master') === 'master' || list.kind === 'set' ? '<button class="btn small alt" id="refBtn">Check for new cards</button>' : ''}
+      <button class="btn small alt" id="optBtn">List options</button>
+    </div>
+    <div id="cards"></div>`;
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; app.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawCards(list); });
+  app.querySelector('#q').oninput = e => { query = e.target.value; drawCards(list); };
+  app.querySelector('#printBtn').onclick = () => printSheet(list);
+  const rb = app.querySelector('#refBtn'); if (rb) rb.onclick = () => refresh(list);
+  const ab = app.querySelector('#addBtn'); if (ab) ab.onclick = () => addCards(list);
+  app.querySelector('#optBtn').onclick = () => listOptions(list);
+  drawCards(list);
+}
+function visible(list, c) {
+  const hid = !!list.hidden[c.id], st = cardState(list, c);
+  if (filter === 'hidden') { if (!hid) return false; }
+  else if (hid) return false;
+  else if (filter === 'need' && st.got >= st.total) return false;
+  else if (filter === 'owned' && st.got === 0) return false;
+  if (query) { const q = clean(query); const hay = clean([c.set.name, c.set.series, c.num, c.rarity, c.name, c.set.date && c.set.date.slice(0,4), c.pick && c.pick.set, c.dex && pad3(c.dex)].join(' ')); if (!q.split(' ').every(w => hay.includes(w))) return false; }
+  return true;
+}
+function drawCards(list) {
+  const box = app.querySelector('#cards'); if (!box) return;
+  const groups = new Map();
+  for (const c of list.cards) if (visible(list, c)) { if (!groups.has(c.set.id)) groups.set(c.set.id, []); groups.get(c.set.id).push(c); }
+  if (!groups.size) {
+    const msg = { need: ['Nothing left to find', 'You own everything on this list. Nice work!'], owned: ['Nothing owned yet', 'Tap a version chip on a card to mark it owned.'],
+      hidden: ['No hidden cards', 'Cards you remove from this set show up here so you can restore them.'], all: ['No cards', ''] }[filter];
+    if (!list.cards.length) { box.innerHTML = `<div class="panel empty" style="margin-top:16px"><b>This list is empty</b>Tap Add cards to search for cards or add one by hand.</div>`; return; }
+    box.innerHTML = query ? `<div class="panel empty" style="margin-top:16px"><b>No matches</b>Nothing matches “${esc(query)}”.</div>` : `<div class="panel empty" style="margin-top:16px"><b>${msg[0]}</b>${msg[1]}</div>`;
+    return;
+  }
+  box.innerHTML = [...groups.values()].map(cards => {
+    const set = cards[0].set; let gt = 0, gg = 0;
+    list.cards.forEach(c => { if (c.set.id === set.id && !list.hidden[c.id]) { const s = cardState(list, c); gt += s.total; gg += s.got; } });
+    return `<section class="set"><header><h3>${esc(set.name)}</h3><span>${esc([set.series, /^\d{4}/.test(set.date || '') ? set.date.slice(0,4) : ''].filter(Boolean).concat(gg + '/' + gt).join(' · '))}</span></header>
+      <div class="grid">${cards.map(c => cardHtml(list, c)).join('')}</div></section>`;
+  }).join('');
+  box.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => toggle(list, b.dataset.card, b.dataset.chip));
+  box.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => detail(list, b.dataset.detail));
+}
+function cardHtml(list, c) {
+  const st = cardState(list, c);
+  return `<article class="card ${st.got >= st.total ? 'complete' : ''}">
+    <button class="art" data-detail="${esc(c.id)}" aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"')}<span class="no" ${pics(c).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span></button>
+    <div class="nm">${esc(c.name)}</div>
+    <div class="meta">${esc(metaText(c))}</div>
+    ${list.hidden[c.id] ? `<button class="btn small alt" data-detail="${esc(c.id)}">Restore…</button>` :
+      `<div class="chips">${itemsOf(list, c).map(v => `<button class="chip" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${isOwned(list,c,v)}">${esc(v === 'any' || v === 'card' ? 'Got it' : vlabel(v, c))}</button>`).join('')}</div>`}
+  </article>`;
+}
+function setOwned(list, card, v, on) {
+  if (v === 'any') { [...card.variants, 'any'].forEach(x => delete list.owned[card.id + '|' + x]); if (on) list.owned[card.id + '|any'] = true; }
+  else if (on) list.owned[card.id + '|' + v] = true; else delete list.owned[card.id + '|' + v];
+}
+function toggle(list, cid, v) {
+  const card = list.cards.find(c => c.id === cid); if (!card) return;
+  const before = JSON.stringify(list.owned);
+  const on = !isOwned(list, card, v); setOwned(list, card, v, on);
+  list.updated = Date.now(); save();
+  const y = window.scrollY; drawCards(list); updateSum(list); window.scrollTo(0, y);
+  undoState = () => { list.owned = JSON.parse(before); save(); drawCards(list); updateSum(list); };
+  const label = v === 'any' || v === 'card' ? '' : ' ' + vlabel(v, card);
+  toast(`${card.name}${label} ${on ? 'marked owned' : 'marked needed'}`, { label: 'Undo', fn: undoState });
+}
+function updateSum(list) {
+  const s = stats(list), n = app.querySelector('#needN'); if (!n) return;
+  n.textContent = s.need; app.querySelector('#gotN').textContent = `${s.got} of ${s.total} owned · ${s.pct}%`;
+  const b = app.querySelector('#sumBar'); b.className = 'bar ' + (s.need ? '' : 'done'); b.firstElementChild.style.width = s.pct + '%';
+}
+function detail(list, cid) {
+  const c = list.cards.find(x => x.id === cid); if (!c) return;
+  const hid = !!list.hidden[c.id], removable = list.kind === 'custom' || c.manual;
+  const where = c.dex ? metaText(c) : [c.set.name !== 'Added by hand' && c.set.name, [c.set.series, c.set.date].filter(Boolean).join(', '), numText(c), c.rarity].filter(Boolean).join(' · ');
+  sheet(`${pics(c, true).length ? imgTag(c, true, 'class="lg"') : '<p>No picture found for this card yet.</p>'}
+    <h3>${esc(c.name)}</h3>
+    <p>${esc(where)}</p>
+    ${c.dex ? `<div class="row"><button class="btn small" id="pkB">${c.pick ? 'Choose a different card' : 'Choose which card'}</button>${c.pick ? '<button class="btn small alt" id="pkX">Clear card</button>' : ''}</div>` : ''}
+    <div class="field"><span>Picture</span>
+      <div class="row" style="margin-top:0">
+        <a class="btn small alt" href="${esc(gimg(c))}" target="_blank" rel="noopener">Search Google Images</a>
+        <button class="btn small alt" id="paB">Paste picture</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small alt" id="phB">${c.photo ? 'Replace with a photo' : 'Use my own photo'}</button>
+        ${c.photo ? '<button class="btn small alt" id="phX">Remove my picture</button>' : ''}
+      </div>
+      <p style="font-size:14px">In Google Images, press and hold a picture and tap Copy, then come back and tap Paste picture. Or tap Save to Photos and use “Use my own photo”.</p>
+    </div>
+    <input type="file" id="phF" accept="image/*" hidden>
+    ${c.dex ? '' : `<div class="field"><span>Versions to collect for this card</span>
+      ${vsort([...VORDER.filter(k => !OLDV[k]), ...c.variants]).map(k => `<label class="opt"><input type="checkbox" data-v="${esc(k)}" ${c.variants.includes(k) ? 'checked' : ''}> ${esc(vlabel(k, c))}</label>`).join('')}
+      <div class="add" style="margin-top:8px"><input type="text" id="xvI" placeholder="Another version, e.g. Poké Ball Reverse Holo"><button class="btn small alt" id="xvB">Add</button></div></div>`}
+    <div class="row">${removable ? '<button class="btn danger" id="rmB">Remove from list</button>'
+      : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn alt" id="doneB">Done</button></div>`,
+  el => {
+    const redo = msg => { save(); drawCards(list); updateSum(list); detail(list, cid); if (msg) toast(msg); };
+    el.querySelectorAll('[data-v]').forEach(i => i.onchange = () => {
+      const v = [...el.querySelectorAll('[data-v]:checked')].map(x => x.dataset.v);
+      if (!v.length) { i.checked = true; return toast('Keep at least one version.'); }
+      c.variants = vsort(v); c.custom = true;
+      Object.keys(list.owned).forEach(k => { const [id, vv] = k.split('|'); if (id === c.id && vv !== 'any' && !c.variants.includes(vv)) delete list.owned[k]; });
+      save(); drawCards(list); updateSum(list);
+    });
+    const hb = el.querySelector('#hideB');
+    if (hb) hb.onclick = () => { if (hid) delete list.hidden[c.id]; else list.hidden[c.id] = true; save(); closeSheet(); drawCards(list); updateSum(list); toast(hid ? 'Restored' : 'Removed from this list. Find it under Hidden.'); };
+    const rm = el.querySelector('#rmB');
+    if (rm) rm.onclick = async () => {
+      if (!(await ask(`Remove ${c.name} from this list?`, 'Remove'))) return detail(list, cid);
+      list.cards = list.cards.filter(x => x !== c); Object.keys(list.owned).forEach(k => { if (k.startsWith(c.id + '|')) delete list.owned[k]; });
+      delete list.hidden[c.id]; save(); drawCards(list); updateSum(list); toast('Card removed');
+    };
+    el.querySelector('#doneB').onclick = closeSheet;
+    const xb = el.querySelector('#xvB');
+    if (xb) xb.onclick = () => {
+      const t = el.querySelector('#xvI').value.trim().slice(0, 40); if (!t) return;
+      c.variants = vsort([...c.variants.filter(v => v !== 'card'), 'x:' + t]); c.custom = true; redo();
+    };
+    const pk = el.querySelector('#pkB'); if (pk) pk.onclick = () => pickForSlot(list, c);
+    const px = el.querySelector('#pkX'); if (px) px.onclick = () => { delete c.pick; c.imgs = [c.art]; c.lgs = [c.art]; redo(); };
+    const f = el.querySelector('#phF');
+    el.querySelector('#phB').onclick = () => f.click();
+    f.onchange = async () => {
+      try { c.photo = await shrink(f.files[0]); redo('Picture saved for this card'); }
+      catch (e) { toast('Could not use that picture.'); }
+    };
+    el.querySelector('#paB').onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.read) {
+          for (const it of await navigator.clipboard.read()) {
+            const t = it.types.find(x => x.startsWith('image/'));
+            if (t) { c.photo = await shrink(await it.getType(t)); return redo('Picture saved for this card'); }
+            if (it.types.includes('text/plain')) {
+              const u = (await (await it.getType('text/plain')).text()).trim();
+              if (/^https?:\/\/\S+$/i.test(u)) { c.photo = u; return redo('Picture link saved for this card'); }
+            }
+          }
+        } else if (navigator.clipboard && navigator.clipboard.readText) {
+          const u = (await navigator.clipboard.readText()).trim();
+          if (/^https?:\/\/\S+$/i.test(u)) { c.photo = u; return redo('Picture link saved for this card'); }
+        }
+        toast('No picture found to paste. In Google Images, press and hold a picture and tap Copy first.');
+      } catch (e) { toast('Pasting was blocked. Save the picture to Photos, then use “Use my own photo”.'); }
+    };
+    const x = el.querySelector('#phX'); if (x) x.onclick = () => { delete c.photo; redo(); };
+  });
+}
+/* resize a photo to card thumbnail size so it fits in the phone's storage */
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const W = 360, H = Math.round(W * 88 / 63), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d'), sc = Math.max(W / im.width, H / im.height);
+      g.drawImage(im, (W - im.width * sc) / 2, (H - im.height * sc) / 2, im.width * sc, im.height * sc);
+      URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg', 0.75));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(); };
+    im.src = url;
+  });
+}
+async function refresh(list) {
+  if (busy) return; busy = true;
+  const b = app.querySelector('#refBtn'); b.disabled = true; b.textContent = 'Checking…';
+  try {
+    const known = new Set(list.cards.filter(c => c.imgs).map(c => c.id));   /* cards already from TCGdex */
+    const pr = (n, t) => { b.textContent = t ? `Loading ${n} of ${t}…` : 'Checking…'; };
+    const res = list.kind === 'set' ? await setCards(list.setId, pr, known) : await findCards(list.name, pr, known);
+    if (list.kind !== 'set' && !res.ids.length) throw new Error('TCGdex found no cards. Try again later.');
+    const r = mergeCards(list, res.cards);
+    list.refreshed = Date.now(); save(); renderList();
+    toast(r.added ? `${r.added} new card${r.added > 1 ? 's' : ''} added` : r.moved ? `Updated ${r.moved} cards to TCGdex` : 'Already up to date');
+  } catch (err) { toast(err.message || 'Could not reach TCGdex.'); b.disabled = false; b.textContent = 'Check for new cards'; }
+  finally { busy = null; }
+}
+/* adds fresh TCGdex cards; cards saved from the old source are matched by set, number and name, and their ticks move over */
+function mergeCards(list, fresh) {
+  const byId = new Map(list.cards.map(c => [c.id, c])), byKey = new Map();
+  list.cards.forEach(c => { if (!c.imgs) byKey.set(matchKey(c), c); });
+  let added = 0, moved = 0;
+  for (const n of fresh) {
+    if (byId.has(n.id) && byId.get(n.id).imgs) continue;
+    const o = byId.get(n.id) || byKey.get(matchKey(n));
+    if (!o) { list.cards.push(n); added++; continue; }
+    moved++;
+    if (o.photo) n.photo = o.photo;
+    n.imgs.push(...[o.img].filter(Boolean)); n.lgs.push(...[o.lg].filter(Boolean));
+    const ov = o.variants.map(v => OLDV[v] || v);
+    if (o.custom) { n.variants = vsort(ov); n.custom = true; }
+    for (const k of Object.keys(list.owned)) {
+      const [id, v] = k.split('|'); if (id !== o.id) continue;
+      delete list.owned[k];
+      const nv = v === 'any' ? 'any' : (OLDV[v] || v);
+      if (nv === 'card' && !n.variants.includes('card')) { list.owned[n.id + '|any'] = true; continue; }
+      if (nv !== 'any' && !n.variants.includes(nv)) n.variants = vsort([...n.variants.filter(x => x !== 'card'), nv]);
+      list.owned[n.id + '|' + nv] = true;
+    }
+    if (list.hidden[o.id]) { delete list.hidden[o.id]; list.hidden[n.id] = true; }
+    list.cards[list.cards.indexOf(o)] = n; byKey.delete(matchKey(o));
+  }
+  sortCards(list.cards);
+  return { added, moved };
+}
+function listOptions(list) {
+  sheet(`<h3>${esc(list.name)} options</h3>
+    ${list.kind === 'dex' ? '' : `<label class="opt"><input type="checkbox" id="varT" ${list.variants ? 'checked' : ''}> Track each version separately (holo, reverse holo, 1st edition)</label>
+    <p>Turn this off to count each card once, whatever its finish.</p>`}
+    <div class="field"><span>List name</span><input type="text" id="nmI" value="${esc(list.name)}"></div>
+    ${(list.kind || 'master') === 'master' || list.kind === 'set' ? `<p>Last checked for new cards ${new Date(list.refreshed || list.created).toLocaleDateString()}.</p>` : ''}
+    <div class="row"><button class="btn danger" id="delB">Delete list</button><button class="btn" id="svB">Save</button></div>`,
+  el => {
+    el.querySelector('#svB').onclick = () => { const vt = el.querySelector('#varT'); if (vt) list.variants = vt.checked; list.name = el.querySelector('#nmI').value.trim() || list.name; save(); closeSheet(); renderList(); };
+    el.querySelector('#delB').onclick = async () => { if (await ask(`Delete ${list.name} and everything you've checked off?`, 'Delete')) { db.lists = db.lists.filter(l => l !== list); save(); renderHome(); toast('List deleted'); } };
+  });
+}
+
+/* ---------- print ---------- */
+function setPage(css) {
+  let st = document.getElementById('pageCss');
+  if (!st) { st = document.createElement('style'); st.id = 'pageCss'; document.head.append(st); }
+  st.textContent = '@media print{' + css + '}';
+}
+function printSheet(list) {
+  sheet(`<h3>Print</h3>
+    <div class="field"><span>What to print</span>
+    <label class="opt"><input type="radio" name="pk" value="list" checked> Checklist</label>
+    <label class="opt"><input type="radio" name="pk" value="binder"> Binder placeholders (card size, 9 per page)</label></div>
+    <div class="field"><span>Which cards</span>
+    <label class="opt"><input type="radio" name="pm" value="need" checked> Only cards I still need</label>
+    <label class="opt"><input type="radio" name="pm" value="all"> Everything on the list</label></div>
+    <div class="field" id="lookF" hidden><span>Placeholder look</span>
+    <label class="opt"><input type="radio" name="pl" value="faded" checked> Faded picture (saves ink)</label>
+    <label class="opt"><input type="radio" name="pl" value="color"> Full colour picture</label>
+    <label class="opt"><input type="radio" name="pl" value="text"> Text only</label></div>
+    <div class="row"><button class="btn alt" id="cpB">Copy as text</button><button class="btn" id="prB">Print</button></div>
+    <p id="prNote">On iPhone, Print opens the share sheet, where you can also save it as a PDF.</p>`,
+  el => {
+    const mode = () => el.querySelector('[name=pm]:checked').value;
+    const kind = () => el.querySelector('[name=pk]:checked').value;
+    const note = el.querySelector('#prNote');
+    el.querySelectorAll('[name=pk]').forEach(r => r.onchange = () => {
+      const b = kind() === 'binder'; el.querySelector('#lookF').hidden = !b; el.querySelector('#cpB').hidden = b;
+      note.textContent = b ? 'Print at 100% / “Actual size” (turn off “Fit to page”) on Letter paper so each tile matches a real card and slides into a binder pocket.' : 'On iPhone, Print opens the share sheet, where you can also save it as a PDF.';
+    });
+    el.querySelector('#prB').onclick = async () => {
+      if (kind() === 'list') { setPage('@page{size:letter;margin:12mm}'); buildPrint(list, mode()); closeSheet(); setTimeout(() => window.print(), 60); return; }
+      const pb = el.querySelector('#prB');
+      if (pb.dataset.ready) { window.print(); return; }
+      const look = el.querySelector('[name=pl]:checked').value;
+      setPage('@page{size:letter;margin:6mm}');
+      const n = buildBinder(list, mode(), look);
+      if (!n) return toast('Nothing to print: you own every card.');
+      const imgs = [...document.querySelectorAll('#print img')];
+      if (!imgs.length) { closeSheet(); setTimeout(() => window.print(), 60); return; }
+      pb.disabled = true; let done = 0;
+      const tick = () => { pb.textContent = `Loading pictures ${done}/${imgs.length}`; };
+      tick();
+      await Promise.race([
+        Promise.all(imgs.map(im => new Promise(r => {
+          const chk = setInterval(() => { if (im.dataset.dead || (im.complete && im.naturalWidth)) { clearInterval(chk); done++; tick(); r(); } }, 150);
+        }))),
+        new Promise(r => setTimeout(r, 30000))
+      ]);
+      pb.disabled = false; pb.dataset.ready = 1; pb.textContent = `Print ${n} placeholders`;
+      note.textContent = `Ready: ${Math.ceil(n / 9)} page${n > 9 ? 's' : ''}. Print at 100% / “Actual size” on Letter paper.`;
+    };
+    el.querySelector('#cpB').onclick = async () => {
+      try { await navigator.clipboard.writeText(textList(list, mode())); toast('Checklist copied'); } catch (e) { toast('Copy was blocked on this device.'); }
+    };
+  });
+}
+function rows(list, mode) {
+  const out = [];
+  for (const c of list.cards) {
+    if (list.hidden[c.id]) continue;
+    for (const v of itemsOf(list, c)) { const own = isOwned(list, c, v); if (mode === 'need' && own) continue; out.push({ c, v, own }); }
+  }
+  return out;
+}
+function buildPrint(list, mode) {
+  const s = stats(list), r = rows(list, mode), groups = new Map();
+  r.forEach(x => { if (!groups.has(x.c.set.id)) groups.set(x.c.set.id, []); groups.get(x.c.set.id).push(x); });
+  document.getElementById('print').className = '';
+  document.getElementById('print').innerHTML = `<h1>${esc(list.name)}${(list.kind || 'master') === 'master' ? ' master set' : ''}${mode === 'need' ? ': still needed' : ''}</h1>
+    <div class="sub">${s.got} of ${s.total} owned · ${s.need} needed · printed ${new Date().toLocaleDateString()}</div>
+    ${[...groups.values()].map(g => `<h2>${esc(g[0].c.set.name)}${(() => { const t = [g[0].c.set.series, /^\d{4}/.test(g[0].c.set.date || '') ? g[0].c.set.date.slice(0,4) : ''].filter(Boolean).join(', '); return t ? ` <small>(${esc(t)})</small>` : ''; })()}</h2>
+      <table>${g.map(x => `<tr><td class="bx"><i class="${x.own ? 'x' : ''}"></i></td><td class="n">${esc(numText(x.c))}</td><td>${esc(x.c.name)}</td><td class="v">${x.v === 'any' || x.v === 'card' ? '' : esc(vlabel(x.v, x.c))}</td><td class="r">${esc(x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity)}</td></tr>`).join('')}</table>`).join('') || '<p>Nothing left to collect!</p>'}`;
+}
+function buildBinder(list, mode, look) {
+  const r = rows(list, mode), pages = [];
+  for (let i = 0; i < r.length; i += 9) pages.push(r.slice(i, i + 9));
+  const pr = document.getElementById('print'); pr.className = 'binder look-' + look;
+  pr.innerHTML = pages.map(pg => `<div class="bpage">${pg.map(x => {
+    const v = x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, x.c);
+    const src = look !== 'text' && pics(x.c, true).length;
+    return `<div class="ph${src ? '' : ' txt'}">${src ? imgTag(x.c, true) : ''}
+      <div class="lab"><b>${esc(x.c.name)}</b><span>${esc(setLine(x.c))}</span>${v ? `<em>${esc(v)}</em>` : ''}${look === 'text' && x.c.rarity ? `<span>${esc(x.c.rarity)}</span>` : ''}</div></div>`;
+  }).join('')}</div>`).join('');
+  return r.length;
+}
+function textList(list, mode) {
+  let last = '', out = `${list.name}${(list.kind || 'master') === 'master' ? ' master set' : ''}${mode === 'need' ? ' (still needed)' : ''}\n`;
+  rows(list, mode).forEach(x => {
+    if (x.c.set.id !== last) { last = x.c.set.id; out += `\n${x.c.set.name}${/^\d{4}/.test(x.c.set.date || '') ? ' (' + x.c.set.date.slice(0,4) + ')' : ''}\n`; }
+    out += `${x.own ? '[x]' : '[ ]'} ${numText(x.c) || '-'} ${x.c.name}${x.v === 'any' || x.v === 'card' ? '' : ' - ' + vlabel(x.v, x.c)}${x.c.rarity ? ' (' + x.c.rarity + ')' : ''}\n`;
+  });
+  return out;
+}
+
+/* ---------- settings & backup ---------- */
+function settings() {
+  sheet(`<h3>Settings & backup</h3>
+    <p>Your lists live on this phone. Export a backup now and then so nothing is lost if Safari clears its data.</p>
+    <div class="row"><button class="btn" id="exB">Export backup</button><button class="btn alt" id="imB">Import backup</button></div>
+    <input type="file" id="imF" accept="application/json,.json" hidden>
+    <h3 style="margin-top:22px">Card data</h3>
+    <p>Cards come from TCGdex (free, no account). Pictures come from TCGdex, then the pokemontcg.io picture server, then any photo you add yourself.</p>
+    <div class="row"><button class="btn alt" id="tstB">Test connection</button><button class="btn alt" data-close>Close</button></div>
+    <p id="tstOut" role="status"></p>`,
+  el => {
+    el.querySelector('#tstB').onclick = async () => {
+      const out = el.querySelector('#tstOut'); out.className = ''; out.textContent = 'Testing TCGdex…';
+      try { const j = await get('/cards?name=pikachu'); out.textContent = `TCGdex works: ${(j || []).length} cards with “Pikachu” in the name.`; }
+      catch (e) { out.className = 'err'; out.textContent = e.message; }
+    };
+    el.querySelector('#exB').onclick = async () => {
+      const data = JSON.stringify({ app: 'mastersets', v: 1, exported: new Date().toISOString(), lists: db.lists });
+      const name = `master-sets-${new Date().toISOString().slice(0,10)}.json`;
+      const file = new File([data], name, { type: 'application/json' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Master Sets backup' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    const f = el.querySelector('#imF');
+    el.querySelector('#imB').onclick = () => f.click();
+    f.onchange = async () => {
+      try {
+        const j = JSON.parse(await f.files[0].text());
+        if (!Array.isArray(j.lists)) throw 0;
+        const ok = j.lists.filter(l => l && l.id && l.name && Array.isArray(l.cards)).map(l => Object.assign({ owned: {}, hidden: {}, variants: true }, l));
+        if (!(await ask(`Replace your lists with the ${ok.length} in this backup?`, 'Replace'))) return;
+        db.lists = ok; save(); closeSheet(); renderHome(); toast('Backup restored');
+      } catch (e) { toast('That file is not a Master Sets backup.'); }
+    };
+  });
+}
+
+backBtn.onclick = renderHome;
+document.getElementById('setBtn').onclick = settings;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+renderHome();
+}
+</script>
+</body>
+</html>
