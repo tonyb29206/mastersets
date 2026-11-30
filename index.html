@@ -95,6 +95,11 @@ select{height:46px;border:1px solid var(--line);border-radius:12px;background:va
 .pk:disabled{opacity:.55}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .seg.kinds button{font-size:14px;padding:0 4px}
+.chip .pr{font-weight:400;opacity:.8;margin-left:2px}
+.val{grid-column:1/-1;font-size:15px;color:var(--mute);margin-top:2px}
+.ptab{width:100%;border-collapse:collapse;font-size:15px}.ptab td{padding:6px 0;border-bottom:1px solid var(--line)}.ptab .num{text-align:right;font-weight:700;white-space:nowrap}
+.mute{color:var(--mute);font-weight:400}
+.tools select{flex:1 1 160px;height:46px}
 .loading{display:flex;gap:12px;align-items:center;padding:24px 4px;color:var(--mute)}
 .spin{width:28px;height:28px;border-radius:50%;border:4px solid var(--chip);border-top-color:var(--red);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(1turn)}}
@@ -131,6 +136,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
   #print .n{width:52pt;white-space:nowrap}
   #print .v{width:100pt}
   #print .r{width:110pt;color:#444}
+  #print .p{width:48pt;text-align:right;white-space:nowrap}
   #print.binder .bpage{display:grid;grid-template-columns:repeat(3,63mm);grid-auto-rows:88mm;justify-content:center;break-after:page;page-break-after:always}
   #print.binder .bpage:last-child{break-after:auto;page-break-after:auto}
   #print .ph{position:relative;overflow:hidden;border:.25mm dashed #888;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -190,7 +196,7 @@ const save = () => {
 };
 
 let view = { name: 'home' };
-let filter = 'need', query = '', busy = null, undoState = null, toastTimer;
+let showPrices = false, filter = 'need', sortMode = 'set', query = '', busy = null, undoState = null, toastTimer;
 
 /* ---------- card data (cards.json, kept on the phone) ---------- */
 let DATA = null, DATA_ERR = null, dataWaiters = [];
@@ -225,7 +231,7 @@ function indexData(raw, extra) {
     if (local && set.dexId && set.dexSerie) { const b = `https://assets.tcgdex.net/en/${set.dexSerie}/${set.dexId}/${local}`; imgs.push(b + '/low.webp'); lgs.push(b + '/high.webp'); }
     return { id, name: r[2], num, rarity: r[4] || '', type: { P: 'Pokémon', T: 'Trainer', E: 'Energy' }[r[5]] || '', dexNums: r[6] || [],
       set: { id: set.id, name: set.name, series: set.series, date: set.date, total: set.total }, imgs, lgs,
-      variants: (r[7] && r[7].length ? r[7] : ['normal']).slice(), extra: (r[8] || []).slice(), dexKey: set.dexId && local ? set.dexId + '|' + numNorm(local) : '' };
+      variants: (r[7] && r[7].length ? r[7] : ['normal']).slice(), extra: (r[8] || []).slice(), dexKey: set.dexId && local ? set.dexId + '|' + numNorm(local) : '', tcgdexId: set.dexId && local ? set.dexId + '-' + local : '' };
   });
   const byId = new Map(cards.map(c => [c.id, c])), byDex = new Map();
   cards.forEach(c => { if (c.dexKey) byDex.set(c.dexKey, c); c.search = ' ' + clean(c.name) + ' '; });
@@ -606,6 +612,98 @@ function renderHome() {
   app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openList(b.dataset.open));
 }
 
+/* ---------- prices (TCGplayer market prices, via TCGdex) ---------- */
+const PKEYS = {
+  normal: ['normal', 'unlimited', 'unlimitednormal'],
+  holofoil: ['holo', 'holofoil', 'unlimitedholo', 'unlimitedholofoil'],
+  reverseHolofoil: ['reverse', 'reverseholo', 'reverseholofoil'],
+  '1stEditionNormal': ['1stedition', '1steditionnormal', 'firstedition', 'firsteditionnormal'],
+  '1stEditionHolofoil': ['1steditionholo', '1steditionholofoil', 'firsteditionholo', 'firsteditionholofoil']
+};
+const money = n => n == null ? '' : '$' + (n >= 1000 ? Math.round(n).toLocaleString() : n.toFixed(2));
+const priceId = c => c.dex ? (c.pick && c.pick.id) : (c.manual ? null : c.id);
+function priceRec(c) { const id = priceId(c); return id && db.prices && db.prices[id] && db.prices[id].tp ? db.prices[id] : null; }
+const tpVal = o => o ? (o.m ?? o.mid ?? o.l ?? null) : null;
+/* market price for one printing of a card, or null when TCGplayer has no matching listing */
+function priceOf(c, v) {
+  const p = priceRec(c); if (!p) return null;
+  if (v === 'any' || v === 'card') {
+    const vals = Object.values(p.tp).map(tpVal).filter(x => x != null);
+    return vals.length ? Math.min(...vals) : null;
+  }
+  let keys = PKEYS[v];
+  if (!keys && String(v).startsWith('x:1st Edition') && !/Shadowless|Copyright|Ball|Cosmos/.test(v)) keys = /Holo/.test(v) ? PKEYS['1stEditionHolofoil'] : PKEYS['1stEditionNormal'];
+  if (!keys && /^x:1st Edition Shadowless/.test(v)) keys = /Holo/.test(v) ? PKEYS['1stEditionHolofoil'] : PKEYS['1stEditionNormal'];
+  if (!keys) return null;
+  for (const k of keys) if (p.tp[k] && tpVal(p.tp[k]) != null) return tpVal(p.tp[k]);
+  return null;
+}
+const cardTop = (list, c) => Math.max(-1, ...itemsOf(list, c).map(v => priceOf(c, v) ?? -1));
+function listValue(list) {
+  let own = 0, need = 0, priced = 0, items = 0;
+  for (const c of list.cards) {
+    if (list.hidden[c.id]) continue;
+    for (const v of itemsOf(list, c)) {
+      items++; const p = priceOf(c, v); if (p == null) continue; priced++;
+      if (isOwned(list, c, v)) own += p; else need += p;
+    }
+  }
+  return { own, need, priced, items };
+}
+function valueLine(list) {
+  const v = listValue(list);
+  if (!v.priced) return list.pricesAt ? 'No prices found for this list.' : 'Tap Update prices to see what your cards are worth.';
+  return `Owned worth ${money(v.own)} · ${money(v.need)} to finish` + (v.priced < v.items ? ` (prices for ${v.priced} of ${v.items})` : '');
+}
+async function updatePrices(list, btn) {
+  if (busy) return; busy = true;
+  await ready();
+  db.prices = db.prices || {};
+  const ids = new Map();
+  for (const c of list.cards) {
+    if (list.hidden[c.id]) continue;
+    const id = priceId(c), d = id && DATA && DATA.byId.get(id);
+    if (d && d.tcgdexId) ids.set(id, d.tcgdexId);
+  }
+  const todo = [...ids].filter(([id]) => !(db.prices[id] && Date.now() - db.prices[id].t < 6 * 3600e3));
+  let done = 0, ok = 0, fail = 0; btn.disabled = true;
+  await pool(todo, 6, async ([id, tid]) => {
+    try {
+      const r = await fetch('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(tid));
+      if (r.ok) {
+        const pr = (await r.json()).pricing || {}, tp = {};
+        if (pr.tcgplayer) for (const [k, v] of Object.entries(pr.tcgplayer))
+          if (v && typeof v === 'object') tp[k.toLowerCase().replace(/[^a-z0-9]/g, '')] = { m: v.marketPrice ?? null, l: v.lowPrice ?? null, mid: v.midPrice ?? null, h: v.highPrice ?? null };
+        const cm = pr.cardmarket ? { trend: pr.cardmarket.trend ?? null, avg30: pr.cardmarket.avg30 ?? null, trendHolo: pr.cardmarket['trend-holo'] ?? null } : null;
+        db.prices[id] = { t: Date.now(), tp, cm }; ok++;
+      } else if (r.status === 404) { db.prices[id] = { t: Date.now(), tp: {} }; ok++; }
+      else fail++;
+    } catch (e) { fail++; }
+    btn.textContent = `Prices ${++done} of ${todo.length}`;
+  });
+  busy = null;
+  if (todo.length && !ok) { btn.disabled = false; btn.textContent = 'Update prices'; return toast('Could not reach TCGdex for prices. Check your connection; your last prices are kept.'); }
+  list.pricesAt = Date.now(); save(); renderList();
+  toast(fail ? `Prices updated for ${ok} cards; ${fail} could not be reached. Try again later.` : 'Prices updated from TCGplayer.');
+}
+function priceBlock(list, c) {
+  const p = priceRec(c), id = priceId(c);
+  const q = encodeURIComponent([c.dex && c.pick ? c.name : c.name, c.dex ? (c.pick && c.pick.set) : c.set.name].filter(Boolean).join(' '));
+  const link = `<a class="btn small alt" href="https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=${q}" target="_blank" rel="noopener">Find it on TCGplayer</a>`;
+  if (!id) return '';
+  if (!p) return `<div class="field"><span>Price</span><p>No price saved yet. Use Update prices on the list.</p><div class="row" style="margin-top:0">${link}</div></div>`;
+  const rows = itemsOf(list, c).map(v => {
+    const val = priceOf(c, v); const label = v === 'any' || v === 'card' ? 'Lowest printing' : vlabel(v, c);
+    return `<tr><td>${esc(label)}</td><td class="num">${val == null ? '<span class="mute">no listing</span>' : esc(money(val))}</td></tr>`;
+  }).join('');
+  const all = Object.entries(p.tp).map(([k, o]) => `${esc(k)} ${esc(money(o.l))}–${esc(money(o.h))}`).join(' · ');
+  return `<div class="field"><span>TCGplayer market price · ${esc(new Date(p.t).toLocaleDateString())}</span>
+    <table class="ptab">${rows}</table>
+    ${all ? `<p style="font-size:13px">Low–high listings: ${all}</p>` : '<p>TCGplayer has no listing for this card.</p>'}
+    ${p.cm && (p.cm.trend != null || p.cm.trendHolo != null) ? `<p style="font-size:13px">Cardmarket (Europe) trend: ${p.cm.trend != null ? '€' + p.cm.trend.toFixed(2) : ''}${p.cm.trendHolo != null ? ' · holo €' + p.cm.trendHolo.toFixed(2) : ''}</p>` : ''}
+    <div class="row" style="margin-top:0">${link}</div></div>`;
+}
+
 /* ---------- list ---------- */
 function openList(id) { view = { name: 'list', id }; query = ''; renderList(); window.scrollTo(0,0); }
 function renderList() {
@@ -617,17 +715,20 @@ function renderList() {
       <div class="big" id="needN">${s.need}</div>
       <div><div style="font-weight:700;font-size:18px">${list.kind === 'dex' ? (s.need === 1 ? 'Pokémon' : 'Pokémon') : (s.need === 1 ? 'card' : 'cards')} still needed</div><div class="lbl" id="gotN">${s.got} of ${s.total} owned · ${s.pct}%</div></div>
       <div class="bar ${s.need ? '' : 'done'}" id="sumBar"><i style="width:${s.pct}%"></i></div>
+      <div class="val" id="valN">${esc(valueLine(list))}</div>
     </section>
     <div class="tools">
       <div class="seg" role="group" aria-label="Show">
         ${[['need','Need'],['owned','Owned'],['all','All'],['hidden','Hidden']].map(([k,t]) => `<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('')}
       </div>
       <input type="search" id="q" placeholder="Filter by set, number, rarity" value="${esc(query)}" aria-label="Filter cards">
+      <select id="sortS" aria-label="Sort cards"><option value="set">Sort: set order</option><option value="hi">Sort: price, highest first</option><option value="lo">Sort: price, lowest first</option></select>
     </div>
     <div class="tools">
       <button class="btn small" id="printBtn">Print checklist</button>
       ${list.kind !== 'dex' ? '<button class="btn small alt" id="addBtn">Add cards</button>' : ''}
       ${(list.kind || 'master') === 'master' || list.kind === 'set' ? '<button class="btn small alt" id="refBtn">Check for new cards</button>' : ''}
+      <button class="btn small alt" id="prcBtn">Update prices</button>
       <button class="btn small alt" id="picBtn">Save pictures offline</button>
       <button class="btn small alt" id="optBtn">List options</button>
     </div>
@@ -638,6 +739,8 @@ function renderList() {
   const rb = app.querySelector('#refBtn'); if (rb) rb.onclick = () => refresh(list);
   const ab = app.querySelector('#addBtn'); if (ab) ab.onclick = () => addCards(list);
   const pb = app.querySelector('#picBtn'); pb.onclick = () => savePics(list, pb);
+  const cb = app.querySelector('#prcBtn'); cb.onclick = () => updatePrices(list, cb);
+  const ss = app.querySelector('#sortS'); ss.value = sortMode; ss.onchange = () => { sortMode = ss.value; drawCards(list); };
   app.querySelector('#optBtn').onclick = () => listOptions(list);
   drawCards(list);
 }
@@ -661,7 +764,11 @@ function drawCards(list) {
     box.innerHTML = query ? `<div class="panel empty" style="margin-top:16px"><b>No matches</b>Nothing matches “${esc(query)}”.</div>` : `<div class="panel empty" style="margin-top:16px"><b>${msg[0]}</b>${msg[1]}</div>`;
     return;
   }
-  box.innerHTML = [...groups.values()].map(cards => {
+  if (sortMode !== 'set') {
+    const all = [...groups.values()].flat().map(c => [c, cardTop(list, c)]).sort((a, b) => sortMode === 'hi' ? b[1] - a[1] : (a[1] < 0) - (b[1] < 0) || a[1] - b[1]);
+    box.innerHTML = `<section class="set"><header><h3>${sortMode === 'hi' ? 'Most valuable first' : 'Cheapest first'}</h3><span>${all.length} cards</span></header>
+      <div class="grid">${all.map(([c]) => cardHtml(list, c)).join('')}</div></section>`;
+  } else box.innerHTML = [...groups.values()].map(cards => {
     const set = cards[0].set; let gt = 0, gg = 0;
     list.cards.forEach(c => { if (c.set.id === set.id && !list.hidden[c.id]) { const s = cardState(list, c); gt += s.total; gg += s.got; } });
     return `<section class="set"><header><h3>${esc(set.name)}</h3><span>${esc([set.series, /^\d{4}/.test(set.date || '') ? set.date.slice(0,4) : ''].filter(Boolean).concat(gg + '/' + gt).join(' · '))}</span></header>
@@ -677,7 +784,7 @@ function cardHtml(list, c) {
     <div class="nm">${esc(c.name)}</div>
     <div class="meta">${esc(metaText(c))}</div>
     ${list.hidden[c.id] ? `<button class="btn small alt" data-detail="${esc(c.id)}">Restore…</button>` :
-      `<div class="chips">${itemsOf(list, c).map(v => `<button class="chip" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${isOwned(list,c,v)}">${esc(v === 'any' || v === 'card' ? 'Got it' : vlabel(v, c))}</button>`).join('')}</div>`}
+      `<div class="chips">${itemsOf(list, c).map(v => `<button class="chip" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${isOwned(list,c,v)}">${esc(v === 'any' || v === 'card' ? 'Got it' : vlabel(v, c))}${priceOf(c, v) != null ? `<span class="pr">${esc(money(priceOf(c, v)))}</span>` : ''}</button>`).join('')}</div>`}
   </article>`;
 }
 function setOwned(list, card, v, on) {
@@ -698,6 +805,7 @@ function updateSum(list) {
   const s = stats(list), n = app.querySelector('#needN'); if (!n) return;
   n.textContent = s.need; app.querySelector('#gotN').textContent = `${s.got} of ${s.total} owned · ${s.pct}%`;
   const b = app.querySelector('#sumBar'); b.className = 'bar ' + (s.need ? '' : 'done'); b.firstElementChild.style.width = s.pct + '%';
+  const vn = app.querySelector('#valN'); if (vn) vn.textContent = valueLine(list);
 }
 function detail(list, cid) {
   const c = list.cards.find(x => x.id === cid); if (!c) return;
@@ -706,6 +814,7 @@ function detail(list, cid) {
   sheet(`${pics(c, true).length ? imgTag(c, true, 'class="lg"') : '<p>No picture found for this card yet.</p>'}
     <h3>${esc(c.name)}</h3>
     <p>${esc(where)}</p>
+    ${priceBlock(list, c)}
     ${c.dex ? `<div class="row"><button class="btn small" id="pkB">${c.pick ? 'Choose a different card' : 'Choose which card'}</button>${c.pick ? '<button class="btn small alt" id="pkX">Clear card</button>' : ''}</div>` : ''}
     <div class="field"><span>Picture</span>
       <div class="row" style="margin-top:0">
@@ -854,6 +963,7 @@ function printSheet(list) {
     <div class="field"><span>Which cards</span>
     <label class="opt"><input type="radio" name="pm" value="need" checked> Only cards I still need</label>
     <label class="opt"><input type="radio" name="pm" value="all"> Everything on the list</label></div>
+    <label class="opt"><input type="checkbox" id="prP" ${db.prices && Object.keys(db.prices).length ? 'checked' : ''}> Show prices (checklist and copied text)</label>
     <div class="field" id="lookF" hidden><span>Placeholder look</span>
     <label class="opt"><input type="radio" name="pl" value="faded" checked> Faded picture (saves ink)</label>
     <label class="opt"><input type="radio" name="pl" value="color"> Full colour picture</label>
@@ -869,6 +979,7 @@ function printSheet(list) {
       note.textContent = b ? 'Print at 100% / “Actual size” (turn off “Fit to page”) on Letter paper so each tile matches a real card and slides into a binder pocket.' : 'On iPhone, Print opens the share sheet, where you can also save it as a PDF.';
     });
     el.querySelector('#prB').onclick = async () => {
+      showPrices = el.querySelector('#prP').checked;
       if (kind() === 'list') { setPage('@page{size:letter;margin:12mm}'); buildPrint(list, mode()); closeSheet(); setTimeout(() => window.print(), 60); return; }
       const pb = el.querySelector('#prB');
       if (pb.dataset.ready) { window.print(); return; }
@@ -891,6 +1002,7 @@ function printSheet(list) {
       note.textContent = `Ready: ${Math.ceil(n / 9)} page${n > 9 ? 's' : ''}. Print at 100% / “Actual size” on Letter paper.`;
     };
     el.querySelector('#cpB').onclick = async () => {
+      showPrices = el.querySelector('#prP').checked;
       try { await navigator.clipboard.writeText(textList(list, mode())); toast('Checklist copied'); } catch (e) { toast('Copy was blocked on this device.'); }
     };
   });
@@ -910,7 +1022,7 @@ function buildPrint(list, mode) {
   document.getElementById('print').innerHTML = `<h1>${esc(list.name)}${(list.kind || 'master') === 'master' ? ' master set' : ''}${mode === 'need' ? ': still needed' : ''}</h1>
     <div class="sub">${s.got} of ${s.total} owned · ${s.need} needed · printed ${new Date().toLocaleDateString()}</div>
     ${[...groups.values()].map(g => `<h2>${esc(g[0].c.set.name)}${(() => { const t = [g[0].c.set.series, /^\d{4}/.test(g[0].c.set.date || '') ? g[0].c.set.date.slice(0,4) : ''].filter(Boolean).join(', '); return t ? ` <small>(${esc(t)})</small>` : ''; })()}</h2>
-      <table>${g.map(x => `<tr><td class="bx"><i class="${x.own ? 'x' : ''}"></i></td><td class="n">${esc(numText(x.c))}</td><td>${esc(x.c.name)}</td><td class="v">${x.v === 'any' || x.v === 'card' ? '' : esc(vlabel(x.v, x.c))}</td><td class="r">${esc(x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity)}</td></tr>`).join('')}</table>`).join('') || '<p>Nothing left to collect!</p>'}`;
+      <table>${g.map(x => `<tr><td class="bx"><i class="${x.own ? 'x' : ''}"></i></td><td class="n">${esc(numText(x.c))}</td><td>${esc(x.c.name)}</td><td class="v">${x.v === 'any' || x.v === 'card' ? '' : esc(vlabel(x.v, x.c))}</td><td class="r">${esc(x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity)}</td>${showPrices ? `<td class="p">${esc(money(priceOf(x.c, x.v)))}</td>` : ''}</tr>`).join('')}</table>`).join('') || '<p>Nothing left to collect!</p>'}`;
 }
 function buildBinder(list, mode, look) {
   const r = rows(list, mode), pages = [];
@@ -928,7 +1040,8 @@ function textList(list, mode) {
   let last = '', out = `${list.name}${(list.kind || 'master') === 'master' ? ' master set' : ''}${mode === 'need' ? ' (still needed)' : ''}\n`;
   rows(list, mode).forEach(x => {
     if (x.c.set.id !== last) { last = x.c.set.id; out += `\n${x.c.set.name}${/^\d{4}/.test(x.c.set.date || '') ? ' (' + x.c.set.date.slice(0,4) + ')' : ''}\n`; }
-    out += `${x.own ? '[x]' : '[ ]'} ${numText(x.c) || '-'} ${x.c.name}${x.v === 'any' || x.v === 'card' ? '' : ' - ' + vlabel(x.v, x.c)}${x.c.rarity ? ' (' + x.c.rarity + ')' : ''}\n`;
+    const pz = showPrices && priceOf(x.c, x.v) != null ? ' ' + money(priceOf(x.c, x.v)) : '';
+    out += `${x.own ? '[x]' : '[ ]'} ${numText(x.c) || '-'} ${x.c.name}${x.v === 'any' || x.v === 'card' ? '' : ' - ' + vlabel(x.v, x.c)}${x.c.rarity ? ' (' + x.c.rarity + ')' : ''}${pz}\n`;
   });
   return out;
 }
