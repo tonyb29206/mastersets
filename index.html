@@ -157,15 +157,15 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 <script>
 {
 const KEY = 'mastersets.v1';
-const DEX = 'https://api.tcgdex.net/v2/en';
 const VAR = {
   '1stEditionNormal':'1st Edition','1stEditionHolofoil':'1st Ed. Holo','unlimited':'Unlimited',
   'unlimitedHolofoil':'Unlimited Holo','normal':'Normal','holofoil':'Holo','reverseHolofoil':'Reverse Holo',
   'wPromo':'W Stamp Promo','card':'Standard'
 };
 const VORDER = Object.keys(VAR);
-const vlabel = (v, c) => (c && c.variants && v === 'normal' && c.variants.includes('1stEditionNormal')) ? 'Unlimited'
-  : (c && c.variants && v === 'holofoil' && c.variants.includes('1stEditionHolofoil')) ? 'Unlimited Holo'
+const has1st = c => c && c.variants && c.variants.some(x => x.startsWith('1stEdition') || x.startsWith('x:1st Edition'));
+const vlabel = (v, c) => (v === 'normal' && has1st(c)) ? 'Unlimited'
+  : (v === 'holofoil' && has1st(c)) ? 'Unlimited Holo'
   : VAR[v] || (String(v).startsWith('x:') ? String(v).slice(2) : String(v).replace(/^1stEdition/, '1st Edition ').replace(/([a-z])([A-Z])/g, '$1 $2')
   .replace(/holofoil/ig, 'Holo').replace(/\s+/g, ' ').trim().replace(/\b[a-z]/g, c => c.toUpperCase()));
 const vrank = v => { const i = VORDER.indexOf(v); return i < 0 ? 100 : i; };
@@ -192,85 +192,167 @@ const save = () => {
 let view = { name: 'home' };
 let filter = 'need', query = '', busy = null, undoState = null, toastTimer;
 
-/* ---------- TCGdex ---------- */
-async function get(path, tries = 2) {
-  for (let i = 0; i < tries; i++) {
-    let r;
-    try { r = await fetch(DEX + path); }
-    catch (e) { if (i === tries - 1) throw new Error('Could not reach TCGdex. Check your connection and try again.'); await new Promise(z => setTimeout(z, 800)); continue; }
-    if (r.status === 404) return null;
-    if (r.ok) return r.json();
-    if (i === tries - 1) throw new Error('TCGdex answered ' + r.status + '. Try again in a little while.');
-    await new Promise(z => setTimeout(z, 1200));
+/* ---------- card data (cards.json, kept on the phone) ---------- */
+let DATA = null, DATA_ERR = null, dataWaiters = [];
+const RAW = 'https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master';
+const XKEY = 'mastersets.extra';      /* sets released after cards.json was built */
+const numNorm = n => { const m = String(n).toUpperCase().match(/^([A-Z]*)0*(\d+)([A-Z]*)$/); return m ? m[1] + (+m[2]) + m[3] : String(n).toUpperCase(); };
+function guessV(r, date) {
+  r = String(r || '').toLowerCase();
+  if (date < '2002-06-01') return [r.includes('holo') ? 'holofoil' : 'normal'];
+  if (['common', 'uncommon', 'rare'].includes(r)) return ['normal', 'reverseHolofoil'];
+  if (r === 'rare holo') return ['holofoil', 'reverseHolofoil'];
+  return /holo|ex|gx|\bv\b|vmax|vstar|illustration|ultra|hyper|secret|shiny|double rare|ace spec|radiant|rainbow|promo|mega/.test(r) ? ['holofoil'] : ['normal'];
+}
+function indexData(raw, extra) {
+  const sets = raw.sets.map(s => ({ id: s[0], name: s[1], series: s[2], date: s[3], total: s[4], dexId: s[5] || '', dexSerie: s[6] || '' }));
+  const rows = raw.cards.slice();
+  if (extra && extra.sets) {
+    for (const xs of extra.sets) {
+      if (sets.some(s => s.id === xs.id)) continue;
+      sets.push(xs); const si = sets.length - 1;
+      for (const r of xs.rows) rows.push([si, ...r]);
+    }
   }
+  const cards = rows.map(r => {
+    const set = sets[r[0]], id = String(r[1]).startsWith('~') ? r[1].slice(1) : set.id + '-' + r[1];
+    const num = r[3] || '', pic = r[9] || 'p', local = r[10] || '';
+    let s, l;
+    if (pic === 'p') { s = `https://images.pokemontcg.io/${set.id}/${num}.png`; l = `https://images.pokemontcg.io/${set.id}/${num}_hires.png`; }
+    else if (pic === 's') { s = `https://images.scrydex.com/pokemon/${id}/small`; l = `https://images.scrydex.com/pokemon/${id}/large`; }
+    else { s = pic; l = /images\.pokemontcg\.io\/.*\.png$/.test(pic) ? pic.replace(/\.png$/, '_hires.png') : pic.replace(/\/small$/, '/large'); }
+    const imgs = [s], lgs = [l];
+    if (local && set.dexId && set.dexSerie) { const b = `https://assets.tcgdex.net/en/${set.dexSerie}/${set.dexId}/${local}`; imgs.push(b + '/low.webp'); lgs.push(b + '/high.webp'); }
+    return { id, name: r[2], num, rarity: r[4] || '', type: { P: 'Pokémon', T: 'Trainer', E: 'Energy' }[r[5]] || '', dexNums: r[6] || [],
+      set: { id: set.id, name: set.name, series: set.series, date: set.date, total: set.total }, imgs, lgs,
+      variants: (r[7] && r[7].length ? r[7] : ['normal']).slice(), extra: (r[8] || []).slice(), dexKey: set.dexId && local ? set.dexId + '|' + numNorm(local) : '' };
+  });
+  const byId = new Map(cards.map(c => [c.id, c])), byDex = new Map();
+  cards.forEach(c => { if (c.dexKey) byDex.set(c.dexKey, c); c.search = ' ' + clean(c.name) + ' '; });
+  return { v: raw.v, built: raw.built, sets, cards, byId, byDex, dex: raw.dex };
 }
-async function pool(items, n, fn) {
-  const out = new Array(items.length); let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-    while (i < items.length) { const k = i++; try { out[k] = await fn(items[k], k); } catch (e) { out[k] = null; } }
-  }));
-  return out;
-}
-/* picture fallbacks: the old pokemontcg.io image server uses its own set codes, e.g. sv03.5 -> sv3pt5, sm7.5 -> sm75 */
-function ptcgPics(setId, localId) {
-  if (!setId || !localId) return { s: [], l: [] };
-  const base = String(setId).toLowerCase().replace(/([a-z])0+(\d)/g, '$1$2');
-  const sets = [...new Set([base.replace('.', 'pt'), base.replace('.', ''), base])];
-  const n = /^\d+$/.test(localId) ? String(+localId) : String(localId);
-  return { s: sets.map(s => `https://images.pokemontcg.io/${s}/${n}.png`), l: sets.map(s => `https://images.pokemontcg.io/${s}/${n}_hires.png`) };
-}
-async function setInfo(id) {
-  if (db.sets[id]) return db.sets[id];
-  const s = await get('/sets/' + encodeURIComponent(id));
-  const info = s ? { name: s.name, series: (s.serie && s.serie.name) || '', date: String(s.releaseDate || '').replace(/\//g, '-'),
-    total: s.cardCount && (s.cardCount.official || s.cardCount.total) } : { name: id, series: '', date: '', total: '' };
-  db.sets[id] = info; return info;
-}
-function dexVariants(v) {
-  if (!v) return ['card'];
-  const out = [];
-  if (v.firstEdition) out.push(v.holo ? '1stEditionHolofoil' : '1stEditionNormal');
-  if (v.normal) out.push('normal');
-  if (v.holo) out.push('holofoil');
-  if (v.reverse) out.push('reverseHolofoil');
-  if (v.wPromo) out.push('wPromo');
-  return out.length ? vsort(out) : ['card'];
-}
-async function cardFull(brief) {
-  const c = await get('/cards/' + encodeURIComponent(brief.id));
-  const setId = (c && c.set && c.set.id) || brief.id.split('-').slice(0, -1).join('-');
-  const set = await setInfo(setId);
-  const localId = (c && c.localId) || brief.localId;
-  const imgBase = (c && c.image) || brief.image;
-  const alt = ptcgPics(setId, localId);
-  return {
-    id: brief.id, name: (c && c.name) || brief.name, num: localId, rarity: (c && c.rarity) || '', type: (c && c.category) || '',
-    set: { id: setId, name: (c && c.set && c.set.name) || set.name, series: set.series, date: set.date,
-      total: (c && c.set && c.set.cardCount && c.set.cardCount.official) || set.total },
-    imgs: [...(imgBase ? [imgBase + '/low.webp'] : []), ...alt.s],
-    lgs: [...(imgBase ? [imgBase + '/high.webp'] : []), ...alt.l],
-    variants: dexVariants(c && c.variants)
-  };
-}
-/* returns { cards: full details for matches not in skip, ids: every matching id } */
-async function findCards(name, onProg, skip = new Set()) {
-  const target = ' ' + clean(name) + ' ';
-  const words = clean(name).split(' ').filter(Boolean).sort((a,b) => b.length - a.length);
-  if (!words.length) return { cards: [], ids: [] };
-  const w = words[0], tries = [w];
-  if (w.length > 4) tries.push(w.slice(0, 4));
-  for (const t of tries) {
-    const list = await get('/cards?name=' + encodeURIComponent(t)) || [];
-    const hit = list.filter(c => (' ' + clean(c.name) + ' ').includes(target));
-    if (!hit.length) continue;
-    const todo = hit.filter(c => !skip.has(c.id)); let done = 0;
-    onProg && onProg(0, todo.length);
-    const cards = await pool(todo, 6, async b => { const f = await cardFull(b); onProg && onProg(++done, todo.length); return f; });
-    save();
-    return { cards: cards.filter(Boolean), ids: hit.map(c => c.id) };
+async function loadData() {
+  try {
+    const r = await fetch('cards.json');
+    if (!r.ok) throw new Error();
+    let extra = null; try { extra = JSON.parse(localStorage.getItem(XKEY) || 'null'); } catch (e) {}
+    DATA = indexData(await r.json(), extra);
+  } catch (e) {
+    DATA_ERR = 'Could not load the card data file (cards.json). Make sure it is uploaded next to index.html, and open the app once with internet.';
   }
-  return { cards: [], ids: [] };
+  dataWaiters.splice(0).forEach(f => f());
 }
+const ready = () => DATA || DATA_ERR ? Promise.resolve() : new Promise(r => dataWaiters.push(r));
+async function need() { await ready(); if (!DATA) throw new Error(DATA_ERR); return DATA; }
+const copyCard = c => { const o = Object.assign({}, c); delete o.search; delete o.dexKey; o.set = Object.assign({}, c.set); o.imgs = c.imgs.slice(); o.lgs = c.lgs.slice(); o.variants = c.variants.slice(); o.extra = c.extra.slice(); return o; };
+
+/* cards for a one-Pokémon master set: the name appears as whole words in the card name */
+async function findCards(name) {
+  const D = await need(), t = ' ' + clean(name) + ' ';
+  const hit = D.cards.filter(c => c.search.includes(t));
+  return { cards: hit.map(copyCard), ids: hit.map(c => c.id) };
+}
+async function setCards(setId) {
+  const D = await need(), set = D.sets.find(s => s.id === setId);
+  if (!set) throw new Error('That set is not in the card data.');
+  return { name: set.name, cards: D.cards.filter(c => c.set.id === setId).map(copyCard) };
+}
+async function loadSets() {
+  const D = await need(), n = new Map();
+  D.cards.forEach(c => n.set(c.set.id, (n.get(c.set.id) || 0) + 1));
+  return D.sets.filter(s => n.get(s.id)).map(s => ({ id: s.id, name: s.name, date: s.date, count: n.get(s.id) })).sort((a,b) => b.date.localeCompare(a.date));
+}
+async function loadDex(from, to) {
+  const D = await need();
+  return D.dex.map((name, i) => i + 1).filter(id => id >= from && id <= to).map(id => dexSlot(id, D.dex[id - 1]));
+}
+/* new sets released after cards.json was built: pulled from the open dataset on GitHub, printings estimated from rarity */
+async function fetchNewSets(onMsg) {
+  const D = await need();
+  onMsg && onMsg('Checking for new sets…');
+  let r;
+  try { r = await fetch(RAW + '/sets/en.json', { cache: 'no-store' }); } catch (e) { throw new Error('No internet connection. Your card data still works offline.'); }
+  if (!r.ok) throw new Error('Could not reach the card data on GitHub (' + r.status + ').');
+  const known = new Set(D.sets.map(s => s.id));
+  const fresh = (await r.json()).filter(s => !known.has(s.id)).sort((a,b) => a.releaseDate.localeCompare(b.releaseDate));
+  if (!fresh.length) return 0;
+  let extra = { sets: [] }; try { extra = JSON.parse(localStorage.getItem(XKEY) || 'null') || extra; } catch (e) {}
+  let added = 0;
+  for (const s of fresh) {
+    onMsg && onMsg(`Downloading ${s.name}…`);
+    const cr = await fetch(RAW + '/cards/en/' + s.id + '.json', { cache: 'no-store' });
+    if (!cr.ok) continue;
+    const date = s.releaseDate.replace(/\//g, '-');
+    const rows = (await cr.json()).map(c => [c.id.startsWith(s.id + '-') ? c.id.slice(s.id.length + 1) : '~' + c.id, c.name, c.number, c.rarity || '', (c.supertype || ' ')[0],
+      c.nationalPokedexNumbers || [], guessV(c.rarity, date), [], c.images && c.images.small || 'p', '']);
+    extra.sets.push({ id: s.id, name: s.name, series: s.series, date, total: s.printedTotal || s.total || '', dexId: '', dexSerie: '', rows });
+    added += rows.length;
+  }
+  try { localStorage.setItem(XKEY, JSON.stringify(extra)); } catch (e) { throw new Error('Not enough space on this device to store the new sets.'); }
+  const raw = await (await fetch('cards.json')).json();
+  DATA = indexData(raw, extra);
+  return added;
+}
+/* match a card saved by an older version of the app to the current data */
+function findCurrent(c) {
+  if (!DATA || c.manual || c.dex) return null;
+  if (DATA.byId.has(c.id)) return DATA.byId.get(c.id);
+  const m = String(c.id).match(/^(.*)-([^-]+)$/);                       /* TCGdex id, e.g. sv08-063 */
+  if (m && DATA.byDex.has(m[1] + '|' + numNorm(m[2]))) return DATA.byDex.get(m[1] + '|' + numNorm(m[2]));
+  const k = matchKey(c);
+  return DATA.cards.find(x => matchKey(x) === k) || null;
+}
+/* bring a list up to date with the card data: new cards, new printings, pictures, and ids from older versions */
+function syncList(list) {
+  if (!DATA) return { added: 0, moved: 0 };
+  let added = 0, moved = 0;
+  if (list.kind === 'set' && !DATA.sets.some(s => s.id === list.setId)) {
+    const s = DATA.sets.find(x => x.dexId === list.setId || clean(x.name) === clean(list.name)); if (s) list.setId = s.id;
+  }
+  list.cards = list.cards.map(o => {
+    const cur = findCurrent(o); if (!cur) return o;
+    const n = copyCard(cur);
+    if (o.photo) n.photo = o.photo;
+    n.imgs.push(...(o.imgs || []), ...[o.img].filter(Boolean)); n.lgs.push(...(o.lgs || []), ...[o.lg].filter(Boolean));
+    n.imgs = [...new Set(n.imgs)]; n.lgs = [...new Set(n.lgs)];
+    if (o.custom) { n.variants = o.variants.map(v => OLDV[v] || v); n.custom = true; }
+    if (n.id !== o.id) moved++;
+    for (const k of Object.keys(list.owned)) {
+      const i = k.lastIndexOf('|'), id = k.slice(0, i), v = k.slice(i + 1); if (id !== o.id) continue;
+      delete list.owned[k];
+      let nv = v === 'any' ? 'any' : (OLDV[v] || v);
+      if (nv === 'card') { list.owned[n.id + '|any'] = true; continue; }
+      if (/^1stEdition/.test(nv) && !n.variants.includes(nv)) {      /* now split into e.g. 1st Edition Shadowless */
+        const holo = nv === '1stEditionHolofoil', alt = n.variants.find(x => x.startsWith('x:1st Edition') && x.includes('Holo') === holo);
+        if (alt) nv = alt;
+      }
+      if (nv !== 'any' && !n.variants.includes(nv)) n.variants = vsort([...n.variants, nv]);
+      list.owned[n.id + '|' + nv] = true;
+    }
+    if (list.hidden[o.id]) { delete list.hidden[o.id]; list.hidden[n.id] = true; }
+    return n;
+  });
+  /* the same card can now appear twice if an old copy and a new copy both matched */
+  const seen = new Set(); list.cards = list.cards.filter(c => seen.has(c.id) ? false : seen.add(c.id));
+  const kind = list.kind || 'master';
+  if (kind === 'master' || kind === 'set') {
+    const t = ' ' + clean(list.name) + ' ';
+    for (const c of DATA.cards) {
+      if (seen.has(c.id)) continue;
+      if (kind === 'master' ? c.search.includes(t) : c.set.id === list.setId) { list.cards.push(copyCard(c)); seen.add(c.id); added++; }
+    }
+  }
+  sortCards(list.cards);
+  return { added, moved };
+}
+function syncAll() {
+  if (!DATA || db.dataV === DATA.v + '|' + DATA.sets.length) return;
+  let added = 0;
+  db.lists.forEach(l => { added += syncList(l).added; });
+  db.dataV = DATA.v + '|' + DATA.sets.length; save();
+  if (added) toast(`Card data updated: ${added} new card${added > 1 ? 's' : ''} added to your lists`);
+}
+function ptcgPics() { return { s: [], l: [] }; }
 /* every picture to try for a card, best first */
 function pics(c, big) {
   const a = [c.photo, ...((big ? c.lgs : c.imgs) || []), ...((big ? c.imgs : c.lgs) || []), big ? c.lg : c.img, big ? c.img : c.lg];
@@ -298,34 +380,9 @@ const prettyName = s => DEXNAME[s] || s.split('-').map(w => w.charAt(0).toUpperC
 const pad3 = n => String(n).padStart(3, '0');
 function dexSlot(id, slug) {
   const g = genOf(id), art = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
-  return { id: 'dex-' + id, dex: id, name: prettyName(slug), num: String(id), rarity: '', type: 'dex',
+  return { id: 'dex-' + id, dex: id, name: slug, num: String(id), rarity: '', type: 'dex',
     set: { id: 'gen' + g.n, name: `Generation ${g.n} · ${g.region}`, series: '', date: 'gen' + String(g.n).padStart(2, '0'), total: '' },
     art, imgs: [art], lgs: [art], variants: ['card'] };
-}
-async function loadDex(from, to) {
-  let r;
-  try { r = await fetch('https://pokeapi.co/api/v2/pokemon-species?limit=2000'); } catch (e) { r = null; }
-  if (!r || !r.ok) throw new Error('Could not load the Pokédex from PokeAPI. Check your connection.');
-  const j = await r.json();
-  return (j.results || []).map(s => ({ id: +((s.url.match(/\/(\d+)\/?$/) || [])[1]), slug: s.name }))
-    .filter(s => s.id >= from && s.id <= to).map(s => dexSlot(s.id, s.slug));
-}
-/* ---------- whole-set lists ---------- */
-let setsCache = null;
-async function loadSets() {
-  if (!setsCache) setsCache = (await get('/sets') || []).slice().reverse();     /* newest first */
-  return setsCache;
-}
-async function setCards(setId, onProg, skip = new Set()) {
-  const s = await get('/sets/' + encodeURIComponent(setId));
-  if (!s) throw new Error('TCGdex has no set with that name.');
-  db.sets[setId] = { name: s.name, series: (s.serie && s.serie.name) || '', date: String(s.releaseDate || '').replace(/\//g, '-'),
-    total: s.cardCount && (s.cardCount.official || s.cardCount.total) };
-  const todo = (s.cards || []).filter(c => !skip.has(c.id)); let done = 0;
-  onProg && onProg(0, todo.length);
-  const cards = await pool(todo, 6, async b => { const f = await cardFull(b); onProg && onProg(++done, todo.length); return f; });
-  save();
-  return { name: s.name, cards: cards.filter(Boolean) };
 }
 /* ---------- text shown for a card ---------- */
 const numText = c => c.dex ? 'No. ' + pad3(c.dex) : c.num ? '#' + c.num + (c.set.total ? '/' + c.set.total : '') : '';
@@ -353,20 +410,17 @@ function chooser(list, o) {
     let found = [];
     const run = async () => {
       const q = f.chQ.value.trim(); if (!q) return;
-      R.innerHTML = '<div class="loading"><span class="spin"></span>Searching TCGdex…</div>';
+      R.innerHTML = '<div class="loading"><span class="spin"></span>Searching…</div>';
       try {
-        const tgt = clean(q), w = tgt.split(' ').sort((a,b) => b.length - a.length)[0] || q;
-        const keep = c => o.exact ? (' ' + clean(c.name) + ' ').includes(' ' + tgt + ' ') : clean(c.name).includes(tgt);
-        found = (await get('/cards?name=' + encodeURIComponent(w)) || []).filter(keep);
-        if (!found.length && w.length > 4) found = (await get('/cards?name=' + encodeURIComponent(w.slice(0, 4))) || []).filter(keep);
+        const D = await need(), tgt = clean(q), same = o.q && clean(o.q) === tgt;
+        found = D.cards.filter(c => (o.dexNo && same && c.dexNums.includes(o.dexNo)) || (o.exact ? c.search.includes(' ' + tgt + ' ') : c.search.includes(tgt)))
+          .sort((a, b) => b.set.date.localeCompare(a.set.date));
         if (!found.length) { R.innerHTML = `<p>No cards found for “${esc(q)}”.${o.manual ? ' You can add it by hand below.' : ''}</p>`; return; }
         const shown = found.slice(0, 150);
         R.innerHTML = shown.map((b, i) => {
-          const setId = b.id.split('-').slice(0, -1).join('-'), alt = ptcgPics(setId, b.localId);
-          const pc = { imgs: [...(b.image ? [b.image + '/low.webp'] : []), ...alt.s] };
           const inList = list.cards.some(c => c.id === b.id);
-          return `<button class="pk" data-i="${i}" ${inList && !o.pick ? 'disabled' : ''}>${imgTag(pc, false, 'loading="lazy"')}<b>${esc(b.name)}</b><small>${esc(inList && !o.pick ? 'In list' : b.id)}</small></button>`;
-        }).join('') + (found.length > 150 ? `<p style="grid-column:1/-1">Showing 150 of ${found.length}. Type more of the name to narrow it down.</p>` : '');
+          return `<button class="pk" data-i="${i}" ${inList && !o.pick ? 'disabled' : ''}>${imgTag(b, false, 'loading="lazy"')}<b>${esc(b.name)}</b><small>${esc(inList && !o.pick ? 'In list' : b.set.name + ' · #' + b.num)}</small></button>`;
+        }).join('') + (found.length > 150 ? `<p style="grid-column:1/-1">Showing the newest 150 of ${found.length}. Type more of the name to narrow it down.</p>` : '');
         R.querySelectorAll('[data-i]').forEach(btn => btn.onclick = async () => {
           btn.disabled = true; const sm = btn.querySelector('small'); sm.textContent = 'Adding…';
           try { await o.onPick(shown[+btn.dataset.i]); sm.textContent = o.pick ? 'Chosen' : 'Added'; }
@@ -383,15 +437,15 @@ function addCards(list) {
   chooser(list, { title: 'Add cards', q: list.kind === 'master' ? list.name : '', manual: true, exact: false,
     onPick: async b => {
       if (list.cards.some(c => c.id === b.id)) throw new Error('Already in this list.');
-      const full = await cardFull(b); save();
+      const full = copyCard(b);
       list.cards.push(full); sortCards(list.cards); list.updated = Date.now(); save(); renderList();
       toast(`${full.name} added`);
     } });
 }
 function pickForSlot(list, c) {
-  chooser(list, { title: `Choose a ${c.name} card`, q: c.name, exact: true, pick: true,
+  chooser(list, { title: `Choose a ${c.name} card`, q: c.name, exact: true, pick: true, dexNo: c.dex,
     onPick: async b => {
-      const full = await cardFull(b); save();
+      const full = copyCard(b);
       c.pick = { id: full.id, set: full.set.name, num: full.num + (full.set.total ? '/' + full.set.total : ''), rarity: full.rarity };
       c.imgs = [...full.imgs, c.art]; c.lgs = [...full.lgs, c.art];
       save(); closeSheet(); drawCards(list); detail(list, c.id);
@@ -510,9 +564,10 @@ function renderHome() {
   };
   if (newKind === 'set') {
     const sel = form.querySelector('#setS'), fl = form.querySelector('#setF');
-    const fill = () => { const q = clean(fl.value); const ok = (setsCache || []).filter(x => !q || clean(x.name + ' ' + x.id).includes(q));
-      sel.innerHTML = ok.length ? ok.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.cardCount && x.cardCount.total ? ` (${x.cardCount.total} cards)` : ''}</option>`).join('') : '<option value="">No sets match</option>'; };
-    loadSets().then(fill).catch(e => { sel.innerHTML = '<option value="">Could not load sets</option>'; st.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+    let all = [];
+    const fill = () => { const q = clean(fl.value); const ok = all.filter(x => !q || clean(x.name + ' ' + x.id + ' ' + x.date.slice(0, 4)).includes(q));
+      sel.innerHTML = ok.length ? ok.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.date.slice(0, 4))}, ${x.count} cards)</option>`).join('') : '<option value="">No sets match</option>'; };
+    loadSets().then(l => { all = l; fill(); }).catch(e => { sel.innerHTML = '<option value="">Could not load sets</option>'; st.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     fl.oninput = fill;
   }
   form.onsubmit = async e => {
@@ -523,7 +578,7 @@ function renderHome() {
         const dup = db.lists.find(l => (l.kind || 'master') === 'master' && clean(l.name) === clean(name));
         if (dup) return openList(dup.id);
         busy = true; go.disabled = true; prog(`Searching every set for ${name}…`);
-        const { cards } = await findCards(name, progN);
+        const { cards } = await findCards(name);
         if (!cards.length) { st.innerHTML = `<p class="err">No cards found named “${esc(name)}”. Check the spelling, or start a Custom list and add it by hand.</p>`; return; }
         make({ name: name.replace(/\b\w/g, c => c.toUpperCase()), cards });
       } else if (newKind === 'set') {
@@ -531,7 +586,7 @@ function renderHome() {
         const dup = db.lists.find(l => l.kind === 'set' && l.setId === id);
         if (dup) return openList(dup.id);
         busy = true; go.disabled = true; prog('Loading the set…');
-        const r = await setCards(id, progN);
+        const r = await setCards(id);
         make({ name: r.name, setId: id, cards: r.cards });
       } else if (newKind === 'dex') {
         const sel = form.querySelector('#dexR'), [from, to] = sel.value.split('-').map(Number);
@@ -573,6 +628,7 @@ function renderList() {
       <button class="btn small" id="printBtn">Print checklist</button>
       ${list.kind !== 'dex' ? '<button class="btn small alt" id="addBtn">Add cards</button>' : ''}
       ${(list.kind || 'master') === 'master' || list.kind === 'set' ? '<button class="btn small alt" id="refBtn">Check for new cards</button>' : ''}
+      <button class="btn small alt" id="picBtn">Save pictures offline</button>
       <button class="btn small alt" id="optBtn">List options</button>
     </div>
     <div id="cards"></div>`;
@@ -581,6 +637,7 @@ function renderList() {
   app.querySelector('#printBtn').onclick = () => printSheet(list);
   const rb = app.querySelector('#refBtn'); if (rb) rb.onclick = () => refresh(list);
   const ab = app.querySelector('#addBtn'); if (ab) ab.onclick = () => addCards(list);
+  const pb = app.querySelector('#picBtn'); pb.onclick = () => savePics(list, pb);
   app.querySelector('#optBtn').onclick = () => listOptions(list);
   drawCards(list);
 }
@@ -736,44 +793,38 @@ function shrink(file) {
 async function refresh(list) {
   if (busy) return; busy = true;
   const b = app.querySelector('#refBtn'); b.disabled = true; b.textContent = 'Checking…';
+  let newCards = 0, note = '';
+  try { newCards = await fetchNewSets(m => { b.textContent = m; }); }
+  catch (e) { note = e.message; }
   try {
-    const known = new Set(list.cards.filter(c => c.imgs).map(c => c.id));   /* cards already from TCGdex */
-    const pr = (n, t) => { b.textContent = t ? `Loading ${n} of ${t}…` : 'Checking…'; };
-    const res = list.kind === 'set' ? await setCards(list.setId, pr, known) : await findCards(list.name, pr, known);
-    if (list.kind !== 'set' && !res.ids.length) throw new Error('TCGdex found no cards. Try again later.');
-    const r = mergeCards(list, res.cards);
+    const r = syncList(list); db.dataV = DATA.v + '|' + DATA.sets.length;
     list.refreshed = Date.now(); save(); renderList();
-    toast(r.added ? `${r.added} new card${r.added > 1 ? 's' : ''} added` : r.moved ? `Updated ${r.moved} cards to TCGdex` : 'Already up to date');
-  } catch (err) { toast(err.message || 'Could not reach TCGdex.'); b.disabled = false; b.textContent = 'Check for new cards'; }
+    toast(r.added ? `${r.added} new card${r.added > 1 ? 's' : ''} added` : note || (newCards ? 'New sets downloaded; nothing new for this list' : 'Already up to date'));
+  } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Check for new cards'; }
   finally { busy = null; }
 }
-/* adds fresh TCGdex cards; cards saved from the old source are matched by set, number and name, and their ticks move over */
-function mergeCards(list, fresh) {
-  const byId = new Map(list.cards.map(c => [c.id, c])), byKey = new Map();
-  list.cards.forEach(c => { if (!c.imgs) byKey.set(matchKey(c), c); });
-  let added = 0, moved = 0;
-  for (const n of fresh) {
-    if (byId.has(n.id) && byId.get(n.id).imgs) continue;
-    const o = byId.get(n.id) || byKey.get(matchKey(n));
-    if (!o) { list.cards.push(n); added++; continue; }
-    moved++;
-    if (o.photo) n.photo = o.photo;
-    n.imgs.push(...[o.img].filter(Boolean)); n.lgs.push(...[o.lg].filter(Boolean));
-    const ov = o.variants.map(v => OLDV[v] || v);
-    if (o.custom) { n.variants = vsort(ov); n.custom = true; }
-    for (const k of Object.keys(list.owned)) {
-      const [id, v] = k.split('|'); if (id !== o.id) continue;
-      delete list.owned[k];
-      const nv = v === 'any' ? 'any' : (OLDV[v] || v);
-      if (nv === 'card' && !n.variants.includes('card')) { list.owned[n.id + '|any'] = true; continue; }
-      if (nv !== 'any' && !n.variants.includes(nv)) n.variants = vsort([...n.variants.filter(x => x !== 'card'), nv]);
-      list.owned[n.id + '|' + nv] = true;
+async function pool(items, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; try { await fn(items[k], k); } catch (e) {} } }));
+}
+/* store this list's pictures on the phone so they show without internet */
+async function savePics(list, btn) {
+  if (!('caches' in window)) return toast('This browser cannot save pictures offline.');
+  if (busy) return; busy = true;
+  const cache = await caches.open('ms-pics'), todo = list.cards.filter(c => !list.hidden[c.id]);
+  let done = 0, ok = 0; btn.disabled = true;
+  await pool(todo, 6, async c => {
+    for (const u of pics(c).filter(u => /^https?:/.test(u))) {
+      if (await cache.match(u)) { ok++; break; }
+      let r = null;
+      try { r = await fetch(u, { mode: 'cors' }); } catch (e) { try { r = await fetch(u, { mode: 'no-cors' }); } catch (e2) {} }
+      if (r && (r.ok || r.type === 'opaque')) { await cache.put(u, r); ok++; break; }
     }
-    if (list.hidden[o.id]) { delete list.hidden[o.id]; list.hidden[n.id] = true; }
-    list.cards[list.cards.indexOf(o)] = n; byKey.delete(matchKey(o));
-  }
-  sortCards(list.cards);
-  return { added, moved };
+    btn.textContent = `Saving pictures ${++done} of ${todo.length}`;
+  });
+  if (!todo.some(c => pics(c).some(u => /^https?:/.test(u)))) ok = todo.length;
+  list.picsSaved = Date.now(); save(); busy = null; btn.disabled = false; btn.textContent = 'Save pictures offline';
+  toast(ok >= todo.length ? 'All pictures saved. This list now works without internet.' : `${ok} of ${todo.length} pictures saved. Try again with a better connection for the rest.`);
 }
 function listOptions(list) {
   sheet(`<h3>${esc(list.name)} options</h3>
@@ -781,6 +832,7 @@ function listOptions(list) {
     <p>Turn this off to count each card once, whatever its finish.</p>`}
     <div class="field"><span>List name</span><input type="text" id="nmI" value="${esc(list.name)}"></div>
     ${(list.kind || 'master') === 'master' || list.kind === 'set' ? `<p>Last checked for new cards ${new Date(list.refreshed || list.created).toLocaleDateString()}.</p>` : ''}
+    <p>${list.picsSaved ? `Pictures saved for offline use ${new Date(list.picsSaved).toLocaleDateString()}. Save again after adding cards.` : 'Pictures are not saved for offline use yet. Use “Save pictures offline” on the list.'}</p>
     <div class="row"><button class="btn danger" id="delB">Delete list</button><button class="btn" id="svB">Save</button></div>`,
   el => {
     el.querySelector('#svB').onclick = () => { const vt = el.querySelector('#varT'); if (vt) list.variants = vt.checked; list.name = el.querySelector('#nmI').value.trim() || list.name; save(); closeSheet(); renderList(); };
@@ -888,13 +940,14 @@ function settings() {
     <div class="row"><button class="btn" id="exB">Export backup</button><button class="btn alt" id="imB">Import backup</button></div>
     <input type="file" id="imF" accept="application/json,.json" hidden>
     <h3 style="margin-top:22px">Card data</h3>
-    <p>Cards come from TCGdex (free, no account). Pictures come from TCGdex, then the pokemontcg.io picture server, then any photo you add yourself.</p>
-    <div class="row"><button class="btn alt" id="tstB">Test connection</button><button class="btn alt" data-close>Close</button></div>
+    <p>${DATA ? `${DATA.cards.length.toLocaleString()} cards in ${DATA.sets.length} sets, newest from ${esc(DATA.sets.slice().sort((a,b) => b.date.localeCompare(a.date))[0].date)}. Stored on this phone, so searching works without internet.` : esc(DATA_ERR || 'Loading…')}</p>
+    <p>Cards and pictures: the open Pokémon TCG dataset. Printings: TCGdex. Pokédex names: PokeAPI.</p>
+    <div class="row"><button class="btn alt" id="tstB">Check for new sets</button><button class="btn alt" data-close>Close</button></div>
     <p id="tstOut" role="status"></p>`,
   el => {
     el.querySelector('#tstB').onclick = async () => {
-      const out = el.querySelector('#tstOut'); out.className = ''; out.textContent = 'Testing TCGdex…';
-      try { const j = await get('/cards?name=pikachu'); out.textContent = `TCGdex works: ${(j || []).length} cards with “Pikachu” in the name.`; }
+      const out = el.querySelector('#tstOut'); out.className = '';
+      try { const n = await fetchNewSets(m => { out.textContent = m; }); db.dataV = ''; syncAll(); out.textContent = n ? `Added ${n} cards from new sets.` : 'You have every set. Nothing new yet.'; }
       catch (e) { out.className = 'err'; out.textContent = e.message; }
     };
     el.querySelector('#exB').onclick = async () => {
@@ -924,6 +977,8 @@ document.getElementById('setBtn').onclick = settings;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 renderHome();
+loadData().then(() => { syncAll(); if (view.name === 'list') renderList(); else if (!document.querySelector('.scrim')) renderHome(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
