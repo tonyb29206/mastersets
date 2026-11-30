@@ -1,9 +1,9 @@
 /* Master Sets offline helper.
    Keeps the app (index.html) and its card data (cards.json) on the phone so it opens without internet,
    and serves card pictures that were saved with "Save pictures offline". */
-const APP = 'ms-app-v1';
+const APP = 'ms-app-v2';
 const PICS = 'ms-pics';
-const SHELL = ['./', './index.html', './cards.json'];
+const SHELL = ['./', './index.html', './cards.json', './jspdf.umd.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

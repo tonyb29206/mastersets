@@ -1042,6 +1042,130 @@ function listOptions(list) {
   });
 }
 
+/* ---------- PDF (works in the Home Screen app: share sheet -> Print / Save to Files) ---------- */
+function loadJsPDF() {
+  if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = 'jspdf.umd.min.js';
+    sc.onload = () => window.jspdf ? res(window.jspdf.jsPDF) : rej(new Error('PDF maker did not load.'));
+    sc.onerror = () => rej(new Error('Could not load jspdf.umd.min.js. Make sure it is uploaded next to index.html.'));
+    document.head.append(sc);
+  });
+}
+/* the PDF fonts only cover Western European letters */
+const pdfText = s => String(s ?? '').replace(/♀/g, ' (F)').replace(/♂/g, ' (M)').replace(/δ/g, 'Delta').replace(/[★☆]/g, '*')
+  .replace(/[^\x20-\x7E\xA0-\xFF–—‘’“”…€]/g, '');
+function fit(doc, s, w) {
+  s = pdfText(s); if (doc.getTextWidth(s) <= w) return s;
+  while (s.length > 1 && doc.getTextWidth(s + '…') > w) s = s.slice(0, -1);
+  return s + '…';
+}
+function pdfTitle(list, mode) {
+  return `${list.name}${(list.kind || 'master') === 'master' ? ' master set' : ''}${mode === 'need' ? ': still needed' : ''}`;
+}
+async function checklistPDF(list, mode) {
+  const J = await loadJsPDF(), doc = new J({ unit: 'pt', format: 'letter' });
+  const s = stats(list), L = 40, R = 572, B = 752;
+  let y = 52;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text(fit(doc, pdfTitle(list, mode), R - L), L, y);
+  y += 16; doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
+  doc.text(pdfText(`${s.got} of ${s.total} owned · ${s.need} needed · printed ${new Date().toLocaleDateString()}`), L, y); doc.setTextColor(0);
+  y += 10;
+  const groups = new Map(); rows(list, mode).forEach(x => { if (!groups.has(x.c.set.id)) groups.set(x.c.set.id, []); groups.get(x.c.set.id).push(x); });
+  if (!groups.size) { doc.setFontSize(12); doc.text('Nothing left to collect!', L, y + 24); }
+  const col = showPrices ? { n: 56, name: 116, v: 300, r: 430, p: R } : { n: 56, name: 126, v: 330, r: 470, p: 0 };
+  for (const g of groups.values()) {
+    if (y > B - 50) { doc.addPage(); y = 44; }
+    y += 22; const set = g[0].c.set, yr = /^\d{4}/.test(set.date || '') ? set.date.slice(0, 4) : '';
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(fit(doc, set.name + ([set.series, yr].filter(Boolean).length ? `  (${[set.series, yr].filter(Boolean).join(', ')})` : ''), R - L), L, y);
+    y += 5; doc.setLineWidth(1.2); doc.line(L, y, R, y); doc.setLineWidth(.4); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    for (const x of g) {
+      if (y > B) { doc.addPage(); y = 44; }
+      y += 15;
+      doc.rect(L, y - 7.5, 8, 8, x.own ? 'FD' : 'S');
+      doc.text(fit(doc, numText(x.c), col.name - col.n - 6), col.n, y);
+      doc.text(fit(doc, x.c.name, col.v - col.name - 8), col.name, y);
+      doc.text(fit(doc, x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, x.c), col.r - col.v - 8), col.v, y);
+      doc.setTextColor(90); doc.text(fit(doc, x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity, (col.p || R) - col.r - (col.p ? 50 : 0)), col.r, y); doc.setTextColor(0);
+      if (col.p) { const pr = priceOf(x.c, x.v); if (pr != null) doc.text(pdfText(money(pr)), R, y, { align: 'right' }); }
+      doc.setDrawColor(190); doc.line(L, y + 4.5, R, y + 4.5); doc.setDrawColor(0);
+    }
+  }
+  return doc;
+}
+/* a card picture as JPEG data for the PDF (pictures from servers that block this are skipped) */
+function pdfPic(c, look) {
+  const urls = pics(c, true);
+  return new Promise(res => {
+    let i = 0;
+    const next = () => {
+      if (i >= urls.length) return res(null);
+      const u = urls[i++], im = new Image(); im.crossOrigin = 'anonymous';
+      const t = setTimeout(() => { im.src = ''; next(); }, 15000);
+      im.onload = () => {
+        clearTimeout(t);
+        try {
+          const W = 420, H = Math.round(W * 88 / 63), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+          const g = cv.getContext('2d'), sc = Math.max(W / im.naturalWidth, H / im.naturalHeight);
+          g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+          g.drawImage(im, (W - im.naturalWidth * sc) / 2, (H - im.naturalHeight * sc) / 2, im.naturalWidth * sc, im.naturalHeight * sc);
+          if (look === 'faded') {
+            const d = g.getImageData(0, 0, W, H), p = d.data;
+            for (let k = 0; k < p.length; k += 4) { const v = 255 - (255 - (p[k] * .3 + p[k + 1] * .59 + p[k + 2] * .11)) * .35; p[k] = p[k + 1] = p[k + 2] = v; }
+            g.putImageData(d, 0, 0);
+          }
+          res(cv.toDataURL('image/jpeg', .82));
+        } catch (e) { next(); }
+      };
+      im.onerror = () => { clearTimeout(t); next(); };
+      im.src = u;
+    };
+    next();
+  });
+}
+async function binderPDF(list, mode, look, onProg) {
+  const J = await loadJsPDF(), doc = new J({ unit: 'mm', format: 'letter' });
+  const r = rows(list, mode), CW = 63, CH = 88, X0 = (215.9 - 3 * CW) / 2, Y0 = (279.4 - 3 * CH) / 2;
+  let missing = 0, done = 0;
+  const imgs = new Array(r.length);
+  if (look !== 'text') await pool(r.map((x, i) => i), 4, async i => { imgs[i] = await pdfPic(r[i].c, look); if (!imgs[i]) missing++; onProg && onProg(++done, r.length); });
+  r.forEach((x, i) => {
+    if (i && i % 9 === 0) doc.addPage();
+    const k = i % 9, x0 = X0 + (k % 3) * CW, y0 = Y0 + Math.floor(k / 3) * CH, c = x.c;
+    const v = x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, c);
+    if (imgs[i]) {
+      doc.addImage(imgs[i], 'JPEG', x0, y0, CW, CH, undefined, 'FAST');
+      const bh = v ? 13 : 10;
+      doc.setFillColor(255, 255, 255); doc.rect(x0, y0 + CH - bh, CW, bh, 'F');
+      doc.setLineWidth(.3); doc.line(x0, y0 + CH - bh, x0 + CW, y0 + CH - bh);
+      let ty = y0 + CH - bh + 4.2;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(fit(doc, c.name, CW - 4), x0 + CW / 2, ty, { align: 'center' });
+      ty += 3.6; doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.text(fit(doc, setLine(c), CW - 4), x0 + CW / 2, ty, { align: 'center' });
+      if (v) { ty += 3.4; doc.setFont('helvetica', 'bold'); doc.setTextColor(227, 53, 13); doc.text(fit(doc, v, CW - 4), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
+    } else {
+      let ty = y0 + CH / 2 - 4;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(fit(doc, c.name, CW - 6), x0 + CW / 2, ty, { align: 'center' });
+      ty += 6; doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(fit(doc, setLine(c), CW - 6), x0 + CW / 2, ty, { align: 'center' });
+      if (v) { ty += 4.5; doc.setFont('helvetica', 'bold'); doc.setTextColor(227, 53, 13); doc.text(fit(doc, v, CW - 6), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
+      if (c.rarity && !c.dex) { ty += 4.5; doc.setFont('helvetica', 'normal'); doc.setTextColor(90); doc.text(fit(doc, c.rarity, CW - 6), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
+    }
+    doc.setDrawColor(140); doc.setLineWidth(.25); doc.setLineDashPattern([1.2, 1.2], 0); doc.rect(x0, y0, CW, CH, 'S'); doc.setLineDashPattern([], 0); doc.setDrawColor(0);
+  });
+  if (!r.length) { doc.setFontSize(14); doc.text('Nothing left to collect!', 20, 30); }
+  return { doc, missing, count: r.length };
+}
+/* hand the PDF to the phone: share sheet (Print, Save to Files, AirDrop...) or a download on a computer */
+async function deliverPDF(doc, name) {
+  const file = new File([doc.output('blob')], name, { type: 'application/pdf' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const url = URL.createObjectURL(file), a = document.createElement('a');
+  a.href = url; a.download = name; a.target = '_blank'; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+const isHomeScreenApp = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+
 /* ---------- print ---------- */
 /* show the print layout on screen and ask the browser to print, all within the tap so Chrome on iPhone allows it */
 function tryPrint() { try { window.print(); } catch (e) {} }
@@ -1060,25 +1184,51 @@ function printSheet(list) {
     <div class="field"><span>Which cards</span>
     <label class="opt"><input type="radio" name="pm" value="need" checked> Only cards I still need</label>
     <label class="opt"><input type="radio" name="pm" value="all"> Everything on the list</label></div>
-    <label class="opt"><input type="checkbox" id="prP" ${db.prices && Object.keys(db.prices).length ? 'checked' : ''}> Show prices (checklist and copied text)</label>
+    <label class="opt"><input type="checkbox" id="prP" ${db.prices && Object.keys(db.prices).length ? 'checked' : ''}> Show prices on the checklist</label>
     <div class="field" id="lookF" hidden><span>Placeholder look</span>
     <label class="opt"><input type="radio" name="pl" value="faded" checked> Faded picture (saves ink)</label>
     <label class="opt"><input type="radio" name="pl" value="color"> Full colour picture</label>
     <label class="opt"><input type="radio" name="pl" value="text"> Text only</label></div>
-    <div class="row"><button class="btn alt" id="cpB">Copy as text</button><button class="btn" id="prB">Print</button></div>
-    <p id="prNote">On iPhone, Print opens the share sheet, where you can also save it as a PDF.</p>`,
+    <div class="row"><button class="btn" id="pdfB">Make PDF</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn alt" id="cpB">Copy as text</button>${isHomeScreenApp() ? '' : '<button class="btn alt" id="prB">Print directly</button>'}</div>
+    <p id="prNote">Make PDF, then tap “Share or print PDF” and choose Print (or Save to Files).</p>`,
   el => {
     const mode = () => el.querySelector('[name=pm]:checked').value;
     const kind = () => el.querySelector('[name=pk]:checked').value;
     const note = el.querySelector('#prNote');
     el.querySelectorAll('[name=pk]').forEach(r => r.onchange = () => {
       const b = kind() === 'binder'; el.querySelector('#lookF').hidden = !b; el.querySelector('#cpB').hidden = b;
-      note.textContent = b ? 'Print at 100% / “Actual size” (turn off “Fit to page”) on Letter paper so each tile matches a real card and slides into a binder pocket.' : 'On iPhone, Print opens the share sheet, where you can also save it as a PDF.';
+      note.textContent = b ? 'Make PDF, then tap “Share or print PDF” and choose Print. Print on Letter paper at 100% / Actual size so each tile matches a real card.' : 'Make PDF, then tap “Share or print PDF” and choose Print (or Save to Files).';
     });
-    el.querySelector('#prB').onclick = async () => {
+    /* PDF: first tap builds it, second tap shares it (iPhone only allows the share sheet straight from a tap) */
+    const pdfB = el.querySelector('#pdfB'); let made = null;
+    el.querySelectorAll('input').forEach(i => i.addEventListener('change', () => { made = null; pdfB.textContent = 'Make PDF'; }));
+    pdfB.onclick = async () => {
+      if (made) { deliverPDF(made.doc, made.name); return; }
+      showPrices = el.querySelector('#prP').checked;
+      const m = mode(), safe = list.name.replace(/[^\w\- ]+/g, '').trim() || 'list';
+      pdfB.disabled = true; pdfB.textContent = 'Making PDF…';
+      try {
+        if (kind() === 'list') {
+          made = { doc: await checklistPDF(list, m), name: `${safe} checklist.pdf` };
+          note.textContent = 'PDF ready. Tap “Share or print PDF”, then choose Print or Save to Files.';
+        } else {
+          const look = el.querySelector('[name=pl]:checked').value;
+          const r = await binderPDF(list, m, look, (n, t) => { pdfB.textContent = `Adding pictures ${n} of ${t}`; });
+          if (!r.count) { pdfB.disabled = false; pdfB.textContent = 'Make PDF'; return toast('Nothing to print: you own every card.'); }
+          made = { doc: r.doc, name: `${safe} binder placeholders.pdf` };
+          note.textContent = `PDF ready: ${r.count} placeholders on ${Math.ceil(r.count / 9)} page${r.count > 9 ? 's' : ''}.` +
+            (r.missing ? ` ${r.missing} picture${r.missing > 1 ? 's' : ''} could not be added, so those tiles show text.` : '') + ' Print at 100% / Actual size.';
+        }
+        pdfB.textContent = 'Share or print PDF';
+      } catch (e) { pdfB.textContent = 'Make PDF'; note.textContent = e.message || 'Could not make the PDF.'; }
+      pdfB.disabled = false;
+    };
+    const prB = el.querySelector('#prB');
+    if (prB) prB.onclick = async () => {
       showPrices = el.querySelector('#prP').checked;
       if (kind() === 'list') { setPage('@page{size:letter;margin:12mm}'); buildPrint(list, mode()); openPreview(); return; }
-      const pb = el.querySelector('#prB');
+      const pb = prB;
       if (pb.dataset.ready) { openPreview(); return; }
       const look = el.querySelector('[name=pl]:checked').value;
       setPage('@page{size:letter;margin:6mm}');
