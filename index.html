@@ -100,6 +100,12 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .ptab{width:100%;border-collapse:collapse;font-size:15px}.ptab td{padding:6px 0;border-bottom:1px solid var(--line)}.ptab .num{text-align:right;font-weight:700;white-space:nowrap}
 .mute{color:var(--mute);font-weight:400}
 .tools select{flex:1 1 160px;height:46px}
+.sugg{position:absolute;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.18);overflow:hidden;max-height:min(60vh,420px);overflow-y:auto}
+.sugg button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;font-size:16px}
+.sugg button:last-child{border-bottom:0}
+.sugg button[aria-selected=true],.sugg button:hover{background:var(--chip)}
+.sugg b{color:var(--red)}
+.sugg small{color:var(--mute);font-size:13px;white-space:nowrap}
 .loading{display:flex;gap:12px;align-items:center;padding:24px 4px;color:var(--mute)}
 .spin{width:28px;height:28px;border-radius:50%;border:4px solid var(--chip);border-top-color:var(--red);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(1turn)}}
@@ -390,6 +396,73 @@ function dexSlot(id, slug) {
     set: { id: 'gen' + g.n, name: `Generation ${g.n} · ${g.region}`, series: '', date: 'gen' + String(g.n).padStart(2, '0'), total: '' },
     art, imgs: [art], lgs: [art], variants: ['card'] };
 }
+/* ---------- type-ahead suggestions under a search box ---------- */
+function nameIndex() {
+  if (!DATA) return null;
+  if (!DATA.names) {
+    const m = new Map();
+    for (const c of DATA.cards) { const k = clean(c.name); const e = m.get(k); if (e) e.n++; else m.set(k, { name: c.name, key: k, n: 1 }); }
+    DATA.names = [...m.values()];
+    DATA.dexIdx = DATA.dex.map(n => ({ name: n, key: clean(n) }));
+  }
+  return DATA;
+}
+function rank(items, q, max) {
+  const out = [];
+  for (const it of items) {
+    const i = it.key.indexOf(q); if (i < 0) continue;
+    out.push([i === 0 ? 0 : it.key.includes(' ' + q) ? 1 : 2, it.key.length, it]);
+  }
+  return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max).map(x => x[2]);
+}
+const SUGGEST = {
+  pokemon(q) {
+    const D = nameIndex(); if (!D) return [];
+    return rank(D.dexIdx, q, 8).map(p => {
+      const t = ' ' + p.key + ' ', n = D.cards.reduce((a, c) => a + (c.search.includes(t) ? 1 : 0), 0);
+      return { label: p.name, sub: n ? `${n} card${n > 1 ? 's' : ''}` : 'no cards yet', value: p.name };
+    });
+  },
+  cards(q) {
+    const D = nameIndex(); if (!D) return [];
+    return rank(D.names, q, 8).map(e => ({ label: e.name, sub: `${e.n} card${e.n > 1 ? 's' : ''}`, value: e.name }));
+  }
+};
+function attachSuggest(input, source, onPick) {
+  const host = input.parentElement; host.style.position = 'relative';
+  const box = document.createElement('div'); box.className = 'sugg'; box.setAttribute('role', 'listbox'); box.hidden = true; host.append(box);
+  input.setAttribute('autocomplete', 'off'); input.setAttribute('aria-autocomplete', 'list');
+  let items = [], at = -1;
+  const hide = () => { box.hidden = true; at = -1; };
+  const pick = it => { input.value = it.value; hide(); onPick && onPick(it); };
+  const mark = (label, q) => {
+    const k = clean(label), i = k.indexOf(q);
+    /* bold the typed part when the name has no accents or symbols that shift positions */
+    if (i < 0 || k.length !== label.length) return esc(label);
+    return esc(label.slice(0, i)) + '<b>' + esc(label.slice(i, i + q.length)) + '</b>' + esc(label.slice(i + q.length));
+  };
+  const draw = () => {
+    const q = clean(input.value);
+    items = q ? source(q) : [];
+    if (!items.length || (items.length === 1 && clean(items[0].value) === q)) return hide();
+    box.style.left = input.offsetLeft + 'px'; box.style.top = (input.offsetTop + input.offsetHeight + 4) + 'px'; box.style.width = input.offsetWidth + 'px';
+    box.innerHTML = items.map((it, i) => `<button type="button" role="option" data-s="${i}" aria-selected="${i === at}"><span>${mark(it.label, q)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</button>`).join('');
+    box.querySelectorAll('[data-s]').forEach(b => {
+      b.addEventListener('pointerdown', e => e.preventDefault());           /* keep the keyboard open until the tap lands */
+      b.onclick = () => pick(items[+b.dataset.s]);
+    });
+    box.hidden = false;
+  };
+  input.addEventListener('input', () => { at = -1; draw(); });
+  input.addEventListener('blur', () => setTimeout(hide, 150));
+  input.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); pick(items[at]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); hide(); }
+  });
+}
+
 /* ---------- text shown for a card ---------- */
 const numText = c => c.dex ? 'No. ' + pad3(c.dex) : c.num ? '#' + c.num + (c.set.total ? '/' + c.set.total : '') : '';
 function metaText(c) {
@@ -435,6 +508,7 @@ function chooser(list, o) {
       } catch (e) { R.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
     };
     f.onsubmit = e => { e.preventDefault(); run(); };
+    attachSuggest(f.chQ, SUGGEST.cards, () => run());
     if (o.q) run();
     const mn = el.querySelector('#mnB'); if (mn) mn.onclick = () => manualSheet(list, f.chQ.value.trim());
   });
@@ -568,11 +642,14 @@ function renderHome() {
     const list = Object.assign({ id: uid(), kind: newKind, created: Date.now(), updated: Date.now(), refreshed: Date.now(), variants: true, cards: [], owned: {}, hidden: {} }, extra);
     sortCards(list.cards); db.lists.push(list); save(); filter = list.cards.length ? 'need' : 'all'; openList(list.id);
   };
+  if (newKind === 'master') attachSuggest(form.pk, SUGGEST.pokemon, () => form.requestSubmit ? form.requestSubmit() : go.click());
   if (newKind === 'set') {
     const sel = form.querySelector('#setS'), fl = form.querySelector('#setF');
     let all = [];
     const fill = () => { const q = clean(fl.value); const ok = all.filter(x => !q || clean(x.name + ' ' + x.id + ' ' + x.date.slice(0, 4)).includes(q));
       sel.innerHTML = ok.length ? ok.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.date.slice(0, 4))}, ${x.count} cards)</option>`).join('') : '<option value="">No sets match</option>'; };
+    attachSuggest(fl, q => all.filter(x => clean(x.name + ' ' + x.date.slice(0, 4)).includes(q)).slice(0, 8)
+      .map(x => ({ label: x.name, sub: `${x.date.slice(0, 4)} · ${x.count} cards`, value: x.name, id: x.id })), it => { fill(); sel.value = it.id; });
     loadSets().then(l => { all = l; fill(); }).catch(e => { sel.innerHTML = '<option value="">Could not load sets</option>'; st.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     fl.oninput = fill;
   }
