@@ -431,9 +431,11 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
     if not groups: print('TCGCSV: no groups, skipped'); return
     sp_list = sorted(((i, clean(n)) for i, n in enumerate(species)), key=lambda x: len(x[1]))
     first = lambda n: (match_name(n).split(' ') or [''])[0]
-    vote_idx, in_set, set_size = {}, {}, Counter()
+    vote_idx, in_set, set_size, by_full = {}, {}, Counter(), {}
     for ci, c in enumerate(cards):
         if sets[c[0]][8] != 'en': continue
+        if sets[c[0]][7] in ('main', 'promo') and sets[c[0]][4]:
+            by_full.setdefault((numkey(c[3]), str(sets[c[0]][4]), match_name(c[2])), []).append(ci)
         vote_idx.setdefault((numkey(c[3]), first(c[2])), set()).add(c[0])
         in_set.setdefault(c[0], {}).setdefault(numkey(c[3]), []).append(ci); set_size[c[0]] += 1
     for g in sorted(groups, key=lambda g: g.get('publishedOn') or ''):
@@ -491,6 +493,18 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                             if pm: put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **{k: min(pm.values())}))
                         stats['tcg_printings_added'] += 1
                     stats['tcg_cards_linked'] += 1
+                    continue
+            # deck / blister exclusives such as a Cosmos Holo of a set card: add the finish to that set card
+            if new_set and sets[target][7] in ('kit', 'misc') and any(isc for _, isc in lab) and '/' in it['full']:
+                tot = str(int(re.sub(r'\D', '', it['full'].split('/')[1]) or 0)) if re.search(r'\d', it['full'].split('/')[1]) else ''
+                home = by_full.get((nk, tot, match_name(it['name'])), [])
+                if len(home) == 1:
+                    c = cards[home[0]]
+                    for k, isc in lab:
+                        if isc and k not in c[7]: c[7].append(k)
+                    pm = market.get(pid, {})
+                    if pm: put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **{k: min(pm.values()) for k, isc in lab if isc}))
+                    stats['tcg_exclusives_moved_to_set_card'] += 1
                     continue
             # a card this set didn't have, or a card in a TCGplayer-only group
             core = [k for k, isc in lab if isc] or pr or ['normal']
