@@ -106,6 +106,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .sugg button[aria-selected=true],.sugg button:hover{background:var(--chip)}
 .sugg b{color:var(--red)}
 .sugg small{color:var(--mute);font-size:13px;white-space:nowrap}
+.meta.cam{color:var(--red);font-weight:500}
 .loading{display:flex;gap:12px;align-items:center;padding:24px 4px;color:var(--mute)}
 .spin{width:28px;height:28px;border-radius:50%;border:4px solid var(--chip);border-top-color:var(--red);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(1turn)}}
@@ -248,12 +249,16 @@ function indexData(raw, extra) {
     let s, l;
     if (pic === 'p') { s = `https://images.pokemontcg.io/${set.id}/${num}.png`; l = `https://images.pokemontcg.io/${set.id}/${num}_hires.png`; }
     else if (pic === 's') { s = `https://images.scrydex.com/pokemon/${id}/small`; l = `https://images.scrydex.com/pokemon/${id}/large`; }
+    else if (pic === 't') { s = l = null; }
+    else if (pic === 'g') { s = l = null; }
     else { s = pic; l = /images\.pokemontcg\.io\/.*\.png$/.test(pic) ? pic.replace(/\.png$/, '_hires.png') : pic.replace(/\/small$/, '/large'); }
-    const imgs = [s], lgs = [l];
+    const imgs = [s].filter(Boolean), lgs = [l].filter(Boolean);
     if (local && set.dexId && set.dexSerie) { const b = `https://assets.tcgdex.net/en/${set.dexSerie}/${set.dexId}/${local}`; imgs.push(b + '/low.webp'); lgs.push(b + '/high.webp'); }
+    const pid = r[11] || 0;
+    if (pid) { imgs.push(`https://tcgplayer-cdn.tcgplayer.com/product/${pid}_200w.jpg`); lgs.push(`https://tcgplayer-cdn.tcgplayer.com/product/${pid}_in_1000x1000.jpg`, `https://tcgplayer-cdn.tcgplayer.com/product/${pid}_400w.jpg`); }
     return { id, name: r[2], num, rarity: r[4] || '', type: { P: 'Pokémon', T: 'Trainer', E: 'Energy' }[r[5]] || '', dexNums: r[6] || [],
       set: { id: set.id, name: set.name, series: set.series, date: set.date, total: set.total }, imgs, lgs,
-      variants: (r[7] && r[7].length ? r[7] : ['normal']).slice(), extra: (r[8] || []).slice(), dexKey: set.dexId && local ? set.dexId + '|' + numNorm(local) : '', tcgdexId: set.dexId && local ? set.dexId + '-' + local : '' };
+      variants: (r[7] && r[7].length ? r[7] : ['normal']).slice(), extra: (r[8] || []).slice(), pid, tpx: r[12] || null, dexKey: set.dexId && local ? set.dexId + '|' + numNorm(local) : '', tcgdexId: set.dexId && local ? set.dexId + '-' + local : '' };
   });
   const byId = new Map(cards.map(c => [c.id, c])), byDex = new Map();
   cards.forEach(c => { if (c.dexKey) byDex.set(c.dexKey, c); c.search = ' ' + clean(c.name) + ' '; });
@@ -264,7 +269,14 @@ async function loadData() {
     const r = await fetch('cards.json');
     if (!r.ok) throw new Error();
     let extra = null; try { extra = JSON.parse(localStorage.getItem(XKEY) || 'null'); } catch (e) {}
-    DATA = indexData(await r.json(), extra);
+    const raw = await r.json();
+    DATA = indexData(raw, extra);
+    DATA.cameos = raw.cameos || null;
+    const builtAt = Date.parse(raw.built + 'T12:00:00') || 0;
+    if (DATA.cameos && (!CAMEOS || CAMEOS.baked || (CAMEOS.at || 0) < builtAt)) {
+      let n = 0; for (const k in DATA.cameos) n += Object.keys(DATA.cameos[k]).length;
+      CAMEOS = { at: builtAt, map: DATA.cameos, matched: n, baked: true };
+    }
   } catch (e) {
     DATA_ERR = 'Could not load the card data file (cards.json). Make sure it is uploaded next to index.html, and open the app once with internet.';
   }
@@ -321,6 +333,97 @@ async function fetchNewSets(onMsg) {
   DATA = indexData(raw, extra);
   return added;
 }
+/* ---------- cameos: RotomAmiti's Cameo Pokémon Card Database (Google Sheets), read on the phone ---------- */
+const CAMEO_SHEET = '18nIkOgqQrHZTz0TrH_gL1e1nL1RcHiCmPF5finAjToY';
+const CAMEO_KEY = 'mastersets.cameos';
+let CAMEOS = null;
+try { CAMEOS = JSON.parse(localStorage.getItem(CAMEO_KEY) || 'null'); } catch (e) {}
+function parseCSV(text) {
+  const out = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); out.push(row); row = []; f = ''; }
+    else f += ch;
+  }
+  if (f || row.length) { row.push(f); out.push(row); }
+  return out;
+}
+/* sheet set names -> card data set ids */
+function cameoSetIndex() {
+  const m = new Map();
+  const add = (k, id) => { k = clean(k); if (!k) return; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(id); };
+  for (const s of DATA.sets) {
+    add(s.name, s.id);
+    const n = clean(s.name);
+    if (n.endsWith(' black star promos')) {
+      const base = n.replace(/ black star promos$/, '');
+      add(base + ' promos', s.id);
+      if (base === 'scarlet violet') add('sv promos', s.id);
+      if (base === 'wizards') add('wotc promos', s.id);
+    }
+    if (n === 'base') add('base set', s.id);
+  }
+  return m;
+}
+function matchCameoRows(rows) {
+  const setIdx = cameoSetIndex(), bySet = new Map();
+  for (const c of DATA.cards) { if (!bySet.has(c.set.id)) bySet.set(c.set.id, []); bySet.get(c.set.id).push(c); }
+  const map = {}; let matched = 0, skipped = 0;
+  let dex = 0, cname = '';
+  for (const r of rows) {
+    const [nd, , card, set, num, note] = r.map(x => String(x || '').trim());
+    if (/^ndex$/i.test(nd)) continue;
+    if (nd) { const v = parseInt(nd, 10); if (v) dex = v; }
+    if (card) cname = card;
+    if (!dex || !set) continue;
+    if (/jumbo/i.test(note) || /only (been )?released in (?!english)/i.test(note)) { skipped++; continue; }
+    const ids = setIdx.get(clean(set)); if (!ids) { skipped++; continue; }
+    const pool = [...ids].flatMap(id => bySet.get(id) || []);
+    const nums = num.split(/\s+/).filter(Boolean);
+    let hits = [];
+    for (const n of nums.length ? nums : ['']) {
+      const nn = n ? numNorm(n) : '';
+      let h = nn ? pool.filter(c => numNorm(c.num) === nn || numNorm(c.num).replace(/^[A-Z]+/, '') === nn) : [];
+      if (h.length > 1 && cname) h = h.filter(c => clean(c.name) === clean(cname)) .concat([]);
+      if (!h.length && cname) h = pool.filter(c => clean(c.name) === clean(cname));
+      hits.push(...h);
+    }
+    hits = [...new Set(hits)];
+    if (!hits.length) { skipped++; continue; }
+    for (const c of hits) { (map[dex] = map[dex] || {})[c.id] = note.slice(0, 60); }
+    matched++;
+  }
+  return { map, matched, skipped };
+}
+async function loadCameos(force) {
+  await need();
+  if (CAMEOS && !force && (CAMEOS.baked || Date.now() - CAMEOS.at < 7 * 864e5)) return CAMEOS;
+  const rows = []; let got = 0;
+  for (let g = 1; g <= 10; g++) {
+    try {
+      const r = await fetch(`https://docs.google.com/spreadsheets/d/${CAMEO_SHEET}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('Gen ' + g)}`, { cache: 'no-store' });
+      if (!r.ok) continue;
+      const t = await r.text();
+      if (!/^"?ndex"?\s*,/i.test(t.trim())) continue;           /* skip anything that is not a cameo tab */
+      rows.push(...parseCSV(t)); got++;
+    } catch (e) {}
+  }
+  if (!got) { if (CAMEOS) return CAMEOS; throw new Error('Could not download the cameo list. Check your connection, or import it in Settings.'); }
+  return saveCameos(rows);
+}
+function saveCameos(rows) {
+  const m = matchCameoRows(rows);
+  CAMEOS = { at: Date.now(), map: m.map, matched: m.matched, skipped: m.skipped };
+  try { localStorage.setItem(CAMEO_KEY, JSON.stringify(CAMEOS)); } catch (e) {}
+  return CAMEOS;
+}
+const dexOfName = name => { if (!DATA) return 0; const k = clean(name), i = DATA.dex.findIndex(n => clean(n) === k); return i + 1; };
+const cameoIds = dexNo => (CAMEOS && CAMEOS.map && CAMEOS.map[dexNo]) || {};
+const shown = c => c.name + (c.cameo ? ' (cameo)' : '');
+
 /* match a card saved by an older version of the app to the current data */
 function findCurrent(c) {
   if (!DATA || c.manual || c.dex) return null;
@@ -341,6 +444,7 @@ function syncList(list) {
     const cur = findCurrent(o); if (!cur) return o;
     const n = copyCard(cur);
     if (o.photo) n.photo = o.photo;
+    if (o.cameo) { n.cameo = true; n.cameoNote = o.cameoNote || ''; }
     n.imgs.push(...(o.imgs || []), ...[o.img].filter(Boolean)); n.lgs.push(...(o.lgs || []), ...[o.lg].filter(Boolean));
     n.imgs = [...new Set(n.imgs)]; n.lgs = [...new Set(n.lgs)];
     if (o.custom) { n.variants = o.variants.map(v => OLDV[v] || v); n.custom = true; }
@@ -370,14 +474,25 @@ function syncList(list) {
       if (kind === 'master' ? c.search.includes(t) : c.set.id === list.setId) { list.cards.push(copyCard(c)); seen.add(c.id); added++; }
     }
   }
+  if (kind === 'master') {
+    const cam = list.cameos ? cameoIds(dexOfName(list.name)) : {};
+    list.cards = list.cards.filter(c => !c.cameo || cam[c.id] !== undefined);           /* cameos switched off */
+    for (const [id, note] of Object.entries(cam)) {
+      const ex = list.cards.find(c => c.id === id);
+      if (ex) { if (ex.cameo) ex.cameoNote = note; continue; }
+      const c = DATA.byId.get(id); if (!c) continue;
+      const n = copyCard(c); n.cameo = true; n.cameoNote = note; list.cards.push(n); seen.add(id); added++;
+    }
+  }
   sortCards(list.cards);
   return { added, moved };
 }
 function syncAll() {
-  if (!DATA || db.dataV === DATA.v + '|' + DATA.sets.length) return;
+  const ver = () => DATA.v + '|' + DATA.sets.length + '|' + DATA.cards.length + '|' + (DATA.cameos ? 'c' : '');
+  if (!DATA || db.dataV === ver()) return;
   let added = 0;
   db.lists.forEach(l => { added += syncList(l).added; });
-  db.dataV = DATA.v + '|' + DATA.sets.length; save();
+  db.dataV = ver(); save();
   if (added) toast(`Card data updated: ${added} new card${added > 1 ? 's' : ''} added to your lists`);
 }
 function ptcgPics() { return { s: [], l: [] }; }
@@ -508,13 +623,14 @@ function chooser(list, o) {
       R.innerHTML = '<div class="loading"><span class="spin"></span>Searching…</div>';
       try {
         const D = await need(), tgt = clean(q), same = o.q && clean(o.q) === tgt;
-        found = D.cards.filter(c => (o.dexNo && same && c.dexNums.includes(o.dexNo)) || (o.exact ? c.search.includes(' ' + tgt + ' ') : c.search.includes(tgt)))
+        const cam = o.dexNo ? cameoIds(o.dexNo) : {};
+        found = D.cards.filter(c => (o.dexNo && same && (c.dexNums.includes(o.dexNo) || cam[c.id] !== undefined)) || (o.exact ? c.search.includes(' ' + tgt + ' ') : c.search.includes(tgt)))
           .sort((a, b) => b.set.date.localeCompare(a.set.date));
         if (!found.length) { R.innerHTML = `<p>No cards found for “${esc(q)}”.${o.manual ? ' You can add it by hand below.' : ''}</p>`; return; }
         const shown = found.slice(0, 150);
         R.innerHTML = shown.map((b, i) => {
           const inList = list.cards.some(c => c.id === b.id);
-          return `<button class="pk" data-i="${i}" ${inList && !o.pick ? 'disabled' : ''}>${imgTag(b, false, 'loading="lazy"')}<b>${esc(b.name)}</b><small>${esc(inList && !o.pick ? 'In list' : b.set.name + ' · #' + b.num)}</small></button>`;
+          return `<button class="pk" data-i="${i}" ${inList && !o.pick ? 'disabled' : ''}>${imgTag(b, false, 'loading="lazy"')}<b>${esc(b.name)}</b><small>${esc(inList && !o.pick ? 'In list' : (o.dexNo && cam[b.id] !== undefined && !b.dexNums.includes(o.dexNo) ? 'Cameo · ' : '') + b.set.name + ' · #' + b.num)}</small></button>`;
         }).join('') + (found.length > 150 ? `<p style="grid-column:1/-1">Showing the newest 150 of ${found.length}. Type more of the name to narrow it down.</p>` : '');
         R.querySelectorAll('[data-i]').forEach(btn => btn.onclick = async () => {
           btn.disabled = true; const sm = btn.querySelector('small'); sm.textContent = 'Adding…';
@@ -539,6 +655,10 @@ function addCards(list) {
     } });
 }
 function pickForSlot(list, c) {
+  if (!CAMEOS) { loadCameos().catch(() => {}).finally(() => pickForSlot2(list, c)); return; }
+  pickForSlot2(list, c);
+}
+function pickForSlot2(list, c) {
   chooser(list, { title: `Choose a ${c.name} card`, q: c.name, exact: true, pick: true, dexNo: c.dex,
     onPick: async b => {
       const full = copyCard(b);
@@ -632,7 +752,8 @@ function renderHome() {
         ${Object.entries(KINDS).map(([k, v]) => `<button type="button" data-k="${k}" aria-pressed="${newKind === k}">${v[0]}</button>`).join('')}
       </div>
       <p class="hint" style="margin:6px 2px 10px">${KINDS[newKind][1]}</p>
-      ${newKind === 'master' ? `<div class="add"><input type="text" id="pk" placeholder="e.g. Pikachu, Mr. Mime, Umbreon" autocomplete="off" autocapitalize="words" enterkeyhint="search"><button class="btn" id="goBtn">Find cards</button></div>`
+      ${newKind === 'master' ? `<div class="add"><input type="text" id="pk" placeholder="e.g. Pikachu, Mr. Mime, Umbreon" autocomplete="off" autocapitalize="words" enterkeyhint="search"><button class="btn" id="goBtn">Find cards</button></div>
+          <label class="opt" style="margin-top:6px"><input type="checkbox" id="camC" checked style="width:22px;height:22px;accent-color:var(--red)"> Include cameos (cards where it appears in another card's artwork)</label>`
       : newKind === 'set' ? `<div class="add"><input type="search" id="setF" placeholder="Filter sets, e.g. Surging" autocomplete="off"></div>
           <div class="add" style="margin-top:8px"><select id="setS" aria-label="Set"><option>Loading sets…</option></select><button class="btn" id="goBtn">Build list</button></div>`
       : newKind === 'dex' ? `<div class="add"><select id="dexR" aria-label="Which Pokémon">
@@ -656,6 +777,7 @@ function renderHome() {
   const progN = (n, t) => { const p = st.querySelector('#prog'); if (p) p.textContent = `Loading card details… ${n} of ${t}`; };
   const make = (extra) => {
     const list = Object.assign({ id: uid(), kind: newKind, created: Date.now(), updated: Date.now(), refreshed: Date.now(), variants: true, cards: [], owned: {}, hidden: {} }, extra);
+    if (list.cameos) syncList(list);
     sortCards(list.cards); db.lists.push(list); save(); filter = list.cards.length ? 'need' : 'all'; openList(list.id);
   };
   if (newKind === 'master') attachSuggest(form.pk, SUGGEST.pokemon, () => form.requestSubmit ? form.requestSubmit() : go.click());
@@ -679,7 +801,9 @@ function renderHome() {
         busy = true; go.disabled = true; prog(`Searching every set for ${name}…`);
         const { cards } = await findCards(name);
         if (!cards.length) { st.innerHTML = `<p class="err">No cards found named “${esc(name)}”. Check the spelling, or start a Custom list and add it by hand.</p>`; return; }
-        make({ name: name.replace(/\b\w/g, c => c.toUpperCase()), cards });
+        let cam = form.querySelector('#camC').checked;
+        if (cam) { prog('Loading the cameo list…'); try { await loadCameos(); } catch (e) { toast(e.message); } }
+        make({ name: name.replace(/\b\w/g, c => c.toUpperCase()), cards, cameos: cam });
       } else if (newKind === 'set') {
         const id = form.querySelector('#setS').value; if (!id) return;
         const dup = db.lists.find(l => l.kind === 'set' && l.setId === id);
@@ -713,9 +837,20 @@ const PKEYS = {
   '1stEditionNormal': ['1stedition', '1steditionnormal', 'firstedition', 'firsteditionnormal'],
   '1stEditionHolofoil': ['1steditionholo', '1steditionholofoil', 'firsteditionholo', 'firsteditionholofoil']
 };
+const PNORM = { normal: 'normal', holofoil: 'holofoil', reverseHolofoil: 'reverseholofoil', '1stEditionNormal': '1steditionnormal', '1stEditionHolofoil': '1steditionholofoil' };
 const money = n => n == null ? '' : '$' + (n >= 1000 ? Math.round(n).toLocaleString() : n.toFixed(2));
 const priceId = c => c.dex ? (c.pick && c.pick.id) : (c.manual ? null : c.id);
-function priceRec(c) { const id = priceId(c); return id && db.prices && db.prices[id] && db.prices[id].tp ? db.prices[id] : null; }
+function bakedTp(c) {
+  const id = priceId(c), src = c.dex ? (DATA && DATA.byId.get(id)) : (c.tpx ? c : DATA && DATA.byId.get(id));
+  return src && src.tpx && Object.keys(src.tpx).length ? src.tpx : null;
+}
+function priceRec(c) {
+  const id = priceId(c);
+  if (id && db.prices && db.prices[id] && db.prices[id].tp && Object.keys(db.prices[id].tp).length) return db.prices[id];
+  const b = bakedTp(c); if (!b) return null;
+  const tp = {}; for (const [k, v] of Object.entries(b)) tp[PNORM[k] || k.toLowerCase()] = { m: v };
+  return { t: DATA && Date.parse(DATA.built + 'T12:00:00') || 0, tp, weekly: true };
+}
 const tpVal = o => o ? (o.m ?? o.mid ?? o.l ?? null) : null;
 /* market price for one printing of a card, or null when TCGplayer has no matching listing */
 function priceOf(c, v) {
@@ -727,6 +862,7 @@ function priceOf(c, v) {
   let keys = PKEYS[v];
   if (!keys && String(v).startsWith('x:1st Edition') && !/Shadowless|Copyright|Ball|Cosmos/.test(v)) keys = /Holo/.test(v) ? PKEYS['1stEditionHolofoil'] : PKEYS['1stEditionNormal'];
   if (!keys && /^x:1st Edition Shadowless/.test(v)) keys = /Holo/.test(v) ? PKEYS['1stEditionHolofoil'] : PKEYS['1stEditionNormal'];
+  if (!keys && p.tp[String(v).toLowerCase()]) return tpVal(p.tp[String(v).toLowerCase()]);
   if (!keys) return null;
   for (const k of keys) if (p.tp[k] && tpVal(p.tp[k]) != null) return tpVal(p.tp[k]);
   return null;
@@ -782,17 +918,18 @@ async function updatePrices(list, btn) {
 function priceBlock(list, c) {
   const p = priceRec(c), id = priceId(c);
   const q = encodeURIComponent([c.dex && c.pick ? c.name : c.name, c.dex ? (c.pick && c.pick.set) : c.set.name].filter(Boolean).join(' '));
-  const link = `<a class="btn small alt" href="https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=${q}" target="_blank" rel="noopener">Find it on TCGplayer</a>`;
+  const dc = DATA && DATA.byId.get(id), pid = (c.pid || (dc && dc.pid));
+  const link = `<a class="btn small alt" href="${pid ? `https://www.tcgplayer.com/product/${pid}` : `https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=${q}`}" target="_blank" rel="noopener">${pid ? 'Open on TCGplayer' : 'Find it on TCGplayer'}</a>`;
   if (!id) return '';
   if (!p) return `<div class="field"><span>Price</span><p>No price saved yet. Use Update prices on the list.</p><div class="row" style="margin-top:0">${link}</div></div>`;
   const rows = itemsOf(list, c).map(v => {
     const val = priceOf(c, v); const label = v === 'any' || v === 'card' ? 'Lowest printing' : vlabel(v, c);
     return `<tr><td>${esc(label)}</td><td class="num">${val == null ? '<span class="mute">no listing</span>' : esc(money(val))}</td></tr>`;
   }).join('');
-  const all = Object.entries(p.tp).map(([k, o]) => `${esc(k)} ${esc(money(o.l))}–${esc(money(o.h))}`).join(' · ');
-  return `<div class="field"><span>TCGplayer market price · ${esc(new Date(p.t).toLocaleDateString())}</span>
+  const all = p.weekly ? '' : Object.entries(p.tp).map(([k, o]) => `${esc(k)} ${esc(money(o.l))}–${esc(money(o.h))}`).join(' · ');
+  return `<div class="field"><span>TCGplayer market price · ${p.weekly ? 'weekly, ' : ''}${esc(new Date(p.t).toLocaleDateString())}</span>
     <table class="ptab">${rows}</table>
-    ${all ? `<p style="font-size:13px">Low–high listings: ${all}</p>` : '<p>TCGplayer has no listing for this card.</p>'}
+    ${all ? `<p style="font-size:13px">Low–high listings: ${all}</p>` : p.weekly ? '<p style="font-size:13px">Updated weekly with the card data. Tap Update prices on the list for today\'s prices.</p>' : '<p>TCGplayer has no listing for this card.</p>'}
     ${p.cm && (p.cm.trend != null || p.cm.trendHolo != null) ? `<p style="font-size:13px">Cardmarket (Europe) trend: ${p.cm.trend != null ? '€' + p.cm.trend.toFixed(2) : ''}${p.cm.trendHolo != null ? ' · holo €' + p.cm.trendHolo.toFixed(2) : ''}</p>` : ''}
     <div class="row" style="margin-top:0">${link}</div></div>`;
 }
@@ -876,6 +1013,7 @@ function cardHtml(list, c) {
     <button class="art" data-detail="${esc(c.id)}" aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"')}<span class="no" ${pics(c).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span></button>
     <div class="nm">${esc(c.name)}</div>
     <div class="meta">${esc(metaText(c))}</div>
+    ${c.cameo ? `<div class="meta cam">Cameo${c.cameoNote ? ': ' + esc(c.cameoNote) : ''}</div>` : ''}
     ${list.hidden[c.id] ? `<button class="btn small alt" data-detail="${esc(c.id)}">Restore…</button>` :
       `<div class="chips">${itemsOf(list, c).map(v => `<button class="chip" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${isOwned(list,c,v)}">${esc(v === 'any' || v === 'card' ? 'Got it' : vlabel(v, c))}${priceOf(c, v) != null ? `<span class="pr">${esc(money(priceOf(c, v)))}</span>` : ''}</button>`).join('')}</div>`}
   </article>`;
@@ -998,8 +1136,9 @@ async function refresh(list) {
   let newCards = 0, note = '';
   try { newCards = await fetchNewSets(m => { b.textContent = m; }); }
   catch (e) { note = e.message; }
+  if (list.cameos) { b.textContent = 'Checking cameos…'; try { await loadCameos(); } catch (e) {} }
   try {
-    const r = syncList(list); db.dataV = DATA.v + '|' + DATA.sets.length;
+    const r = syncList(list);
     list.refreshed = Date.now(); save(); renderList();
     toast(r.added ? `${r.added} new card${r.added > 1 ? 's' : ''} added` : note || (newCards ? 'New sets downloaded; nothing new for this list' : 'Already up to date'));
   } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Check for new cards'; }
@@ -1032,12 +1171,24 @@ function listOptions(list) {
   sheet(`<h3>${esc(list.name)} options</h3>
     ${list.kind === 'dex' ? '' : `<label class="opt"><input type="checkbox" id="varT" ${list.variants ? 'checked' : ''}> Track each version separately (holo, reverse holo, 1st edition)</label>
     <p>Turn this off to count each card once, whatever its finish.</p>`}
+    ${(list.kind || 'master') === 'master' ? `<label class="opt"><input type="checkbox" id="camT" ${list.cameos ? 'checked' : ''}> Include cameo cards (where ${esc(list.name)} appears in another card's artwork)</label>` : ''}
     <div class="field"><span>List name</span><input type="text" id="nmI" value="${esc(list.name)}"></div>
     ${(list.kind || 'master') === 'master' || list.kind === 'set' ? `<p>Last checked for new cards ${new Date(list.refreshed || list.created).toLocaleDateString()}.</p>` : ''}
     <p>${list.picsSaved ? `Pictures saved for offline use ${new Date(list.picsSaved).toLocaleDateString()}. Save again after adding cards.` : 'Pictures are not saved for offline use yet. Use “Save pictures offline” on the list.'}</p>
     <div class="row"><button class="btn danger" id="delB">Delete list</button><button class="btn" id="svB">Save</button></div>`,
   el => {
-    el.querySelector('#svB').onclick = () => { const vt = el.querySelector('#varT'); if (vt) list.variants = vt.checked; list.name = el.querySelector('#nmI').value.trim() || list.name; save(); closeSheet(); renderList(); };
+    el.querySelector('#svB').onclick = async () => {
+      const vt = el.querySelector('#varT'); if (vt) list.variants = vt.checked;
+      list.name = el.querySelector('#nmI').value.trim() || list.name;
+      const ct = el.querySelector('#camT');
+      if (ct && ct.checked !== !!list.cameos) {
+        list.cameos = ct.checked;
+        if (list.cameos) { const b = el.querySelector('#svB'); b.disabled = true; b.textContent = 'Loading cameos…'; try { await loadCameos(); } catch (e) { toast(e.message); } }
+        const before = list.cards.length; syncList(list);
+        toast(list.cameos ? `${Math.max(0, list.cards.length - before)} cameo cards added` : 'Cameo cards removed');
+      }
+      save(); closeSheet(); renderList();
+    };
     el.querySelector('#delB').onclick = async () => { if (await ask(`Delete ${list.name} and everything you've checked off?`, 'Delete')) { db.lists = db.lists.filter(l => l !== list); save(); renderHome(); toast('List deleted'); } };
   });
 }
@@ -1084,7 +1235,7 @@ async function checklistPDF(list, mode) {
       y += 15;
       doc.rect(L, y - 7.5, 8, 8, x.own ? 'FD' : 'S');
       doc.text(fit(doc, numText(x.c), col.name - col.n - 6), col.n, y);
-      doc.text(fit(doc, x.c.name, col.v - col.name - 8), col.name, y);
+      doc.text(fit(doc, shown(x.c), col.v - col.name - 8), col.name, y);
       doc.text(fit(doc, x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, x.c), col.r - col.v - 8), col.v, y);
       doc.setTextColor(90); doc.text(fit(doc, x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity, (col.p || R) - col.r - (col.p ? 50 : 0)), col.r, y); doc.setTextColor(0);
       if (col.p) { const pr = priceOf(x.c, x.v); if (pr != null) doc.text(pdfText(money(pr)), R, y, { align: 'right' }); }
@@ -1139,12 +1290,12 @@ async function binderPDF(list, mode, look, onProg) {
       doc.setFillColor(255, 255, 255); doc.rect(x0, y0 + CH - bh, CW, bh, 'F');
       doc.setLineWidth(.3); doc.line(x0, y0 + CH - bh, x0 + CW, y0 + CH - bh);
       let ty = y0 + CH - bh + 4.2;
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(fit(doc, c.name, CW - 4), x0 + CW / 2, ty, { align: 'center' });
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(fit(doc, shown(c), CW - 4), x0 + CW / 2, ty, { align: 'center' });
       ty += 3.6; doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.text(fit(doc, setLine(c), CW - 4), x0 + CW / 2, ty, { align: 'center' });
       if (v) { ty += 3.4; doc.setFont('helvetica', 'bold'); doc.setTextColor(227, 53, 13); doc.text(fit(doc, v, CW - 4), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
     } else {
       let ty = y0 + CH / 2 - 4;
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(fit(doc, c.name, CW - 6), x0 + CW / 2, ty, { align: 'center' });
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(fit(doc, shown(c), CW - 6), x0 + CW / 2, ty, { align: 'center' });
       ty += 6; doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(fit(doc, setLine(c), CW - 6), x0 + CW / 2, ty, { align: 'center' });
       if (v) { ty += 4.5; doc.setFont('helvetica', 'bold'); doc.setTextColor(227, 53, 13); doc.text(fit(doc, v, CW - 6), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
       if (c.rarity && !c.dex) { ty += 4.5; doc.setFont('helvetica', 'normal'); doc.setTextColor(90); doc.text(fit(doc, c.rarity, CW - 6), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
@@ -1269,7 +1420,7 @@ function buildPrint(list, mode) {
   document.getElementById('print').innerHTML = `<h1>${esc(list.name)}${(list.kind || 'master') === 'master' ? ' master set' : ''}${mode === 'need' ? ': still needed' : ''}</h1>
     <div class="sub">${s.got} of ${s.total} owned · ${s.need} needed · printed ${new Date().toLocaleDateString()}</div>
     ${[...groups.values()].map(g => `<h2>${esc(g[0].c.set.name)}${(() => { const t = [g[0].c.set.series, /^\d{4}/.test(g[0].c.set.date || '') ? g[0].c.set.date.slice(0,4) : ''].filter(Boolean).join(', '); return t ? ` <small>(${esc(t)})</small>` : ''; })()}</h2>
-      <table>${g.map(x => `<tr><td class="bx"><i class="${x.own ? 'x' : ''}"></i></td><td class="n">${esc(numText(x.c))}</td><td>${esc(x.c.name)}</td><td class="v">${x.v === 'any' || x.v === 'card' ? '' : esc(vlabel(x.v, x.c))}</td><td class="r">${esc(x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity)}</td>${showPrices ? `<td class="p">${esc(money(priceOf(x.c, x.v)))}</td>` : ''}</tr>`).join('')}</table>`).join('') || '<p>Nothing left to collect!</p>'}`;
+      <table>${g.map(x => `<tr><td class="bx"><i class="${x.own ? 'x' : ''}"></i></td><td class="n">${esc(numText(x.c))}</td><td>${esc(shown(x.c))}</td><td class="v">${x.v === 'any' || x.v === 'card' ? '' : esc(vlabel(x.v, x.c))}</td><td class="r">${esc(x.c.dex ? (x.c.pick ? x.c.pick.set + ' #' + x.c.pick.num : '') : x.c.rarity)}</td>${showPrices ? `<td class="p">${esc(money(priceOf(x.c, x.v)))}</td>` : ''}</tr>`).join('')}</table>`).join('') || '<p>Nothing left to collect!</p>'}`;
 }
 function buildBinder(list, mode, look) {
   const r = rows(list, mode), pages = [];
@@ -1279,7 +1430,7 @@ function buildBinder(list, mode, look) {
     const v = x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, x.c);
     const src = look !== 'text' && pics(x.c, true).length;
     return `<div class="ph${src ? '' : ' txt'}">${src ? imgTag(x.c, true) : ''}
-      <div class="lab"><b>${esc(x.c.name)}</b><span>${esc(setLine(x.c))}</span>${v ? `<em>${esc(v)}</em>` : ''}${look === 'text' && x.c.rarity ? `<span>${esc(x.c.rarity)}</span>` : ''}</div></div>`;
+      <div class="lab"><b>${esc(shown(x.c))}</b><span>${esc(setLine(x.c))}</span>${v ? `<em>${esc(v)}</em>` : ''}${look === 'text' && x.c.rarity ? `<span>${esc(x.c.rarity)}</span>` : ''}</div></div>`;
   }).join('')}</div>`).join('');
   return r.length;
 }
@@ -1288,7 +1439,7 @@ function textList(list, mode) {
   rows(list, mode).forEach(x => {
     if (x.c.set.id !== last) { last = x.c.set.id; out += `\n${x.c.set.name}${/^\d{4}/.test(x.c.set.date || '') ? ' (' + x.c.set.date.slice(0,4) + ')' : ''}\n`; }
     const pz = showPrices && priceOf(x.c, x.v) != null ? ' ' + money(priceOf(x.c, x.v)) : '';
-    out += `${x.own ? '[x]' : '[ ]'} ${numText(x.c) || '-'} ${x.c.name}${x.v === 'any' || x.v === 'card' ? '' : ' - ' + vlabel(x.v, x.c)}${x.c.rarity ? ' (' + x.c.rarity + ')' : ''}${pz}\n`;
+    out += `${x.own ? '[x]' : '[ ]'} ${numText(x.c) || '-'} ${shown(x.c)}${x.v === 'any' || x.v === 'card' ? '' : ' - ' + vlabel(x.v, x.c)}${x.c.rarity ? ' (' + x.c.rarity + ')' : ''}${pz}\n`;
   });
   return out;
 }
@@ -1301,10 +1452,19 @@ function settings() {
     <input type="file" id="imF" accept="application/json,.json" hidden>
     <h3 style="margin-top:22px">Card data</h3>
     <p>${DATA ? `${DATA.cards.length.toLocaleString()} cards in ${DATA.sets.length} sets, newest from ${esc(DATA.sets.slice().sort((a,b) => b.date.localeCompare(a.date))[0].date)}. Stored on this phone, so searching works without internet.` : esc(DATA_ERR || 'Loading…')}</p>
-    <p>Cards and pictures: the open Pokémon TCG dataset. Printings: TCGdex. Pokédex names: PokeAPI.</p>
+    <p>Cards and pictures: the open Pokémon TCG dataset, TCGdex, and TCGplayer's catalog via <a href="https://tcgcsv.com" target="_blank" rel="noopener">TCGCSV</a> (thank you!). Printings: TCGdex and TCGplayer. Pokédex names: PokeAPI. Card data built ${DATA ? esc(DATA.built) : ''}.</p>
+    <h3 style="margin-top:22px">Cameos</h3>
+    <p id="camS">${CAMEOS ? `${CAMEOS.matched.toLocaleString()} cameo entries matched to English cards${CAMEOS.baked ? ', built into the card data' : ''}, updated ${new Date(CAMEOS.at).toLocaleDateString()}.` : 'Not downloaded yet.'} From <a href="https://docs.google.com/spreadsheets/d/${CAMEO_SHEET}/" target="_blank" rel="noopener">RotomAmiti's Cameo Pokémon Card Database</a>, a fan-run list.</p>
+    <div class="row"><button class="btn alt" id="camU">Update cameo list</button><button class="btn alt" id="camI">Import CSV files</button></div>
+    <input type="file" id="camF" accept=".csv,text/csv" multiple hidden>
     <div class="row"><button class="btn alt" id="tstB">Check for new sets</button><button class="btn alt" data-close>Close</button></div>
     <p id="tstOut" role="status"></p>`,
   el => {
+    const camS = el.querySelector('#camS'), camRefresh = () => { db.lists.forEach(l => { if (l.cameos) syncList(l); }); save(); camS.firstChild.textContent = `${CAMEOS.matched.toLocaleString()} cameo entries matched to English cards, updated ${new Date(CAMEOS.at).toLocaleDateString()}. `; };
+    el.querySelector('#camU').onclick = async () => { const b = el.querySelector('#camU'); b.disabled = true; b.textContent = 'Downloading…';
+      try { await loadCameos(true); camRefresh(); toast('Cameo list updated'); } catch (e) { toast(e.message); } b.disabled = false; b.textContent = 'Update cameo list'; };
+    const camF = el.querySelector('#camF'); el.querySelector('#camI').onclick = () => camF.click();
+    camF.onchange = async () => { try { await need(); const rows = []; for (const f of camF.files) rows.push(...parseCSV(await f.text())); saveCameos(rows); camRefresh(); toast(`Imported: ${CAMEOS.matched} cameo entries matched`); } catch (e) { toast('Could not read those files: ' + (e && e.message ? e.message : e)); } };
     el.querySelector('#tstB').onclick = async () => {
       const out = el.querySelector('#tstOut'); out.className = '';
       try { const n = await fetchNewSets(m => { out.textContent = m; }); db.dataV = ''; syncAll(); out.textContent = n ? `Added ${n} cards from new sets.` : 'You have every set. Nothing new yet.'; }
