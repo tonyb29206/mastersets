@@ -27,7 +27,7 @@ jobs:
         run: |
           git clone --depth 1 -q https://github.com/PokemonTCG/pokemon-tcg-data.git /tmp/ptcg
           git clone --depth 1 -q --filter=blob:none --sparse https://github.com/tcgdex/cards-database.git /tmp/dex
-          git -C /tmp/dex sparse-checkout set data
+          git -C /tmp/dex sparse-checkout set data data-asia
           git clone --depth 1 -q --filter=blob:none --sparse https://github.com/PokeAPI/pokeapi.git /tmp/pokeapi
           git -C /tmp/pokeapi sparse-checkout set --no-cone /data/v2/csv/pokemon_species_names.csv
 
