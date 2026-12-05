@@ -107,6 +107,11 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .sugg b{color:var(--red)}
 .sugg small{color:var(--mute);font-size:13px;white-space:nowrap}
 .meta.cam{color:var(--red);font-weight:500}
+details.inc{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:4px 12px;background:var(--bg)}
+details.inc summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+details.inc label.opt,#incBox label.opt{display:flex;gap:10px;align-items:center;min-height:40px;font-size:15px}
+details.inc input[type=checkbox],#incBox input[type=checkbox]{width:20px;height:20px;accent-color:var(--red);flex:none}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));column-gap:10px}
 .loading{display:flex;gap:12px;align-items:center;padding:24px 4px;color:var(--mute)}
 .spin{width:28px;height:28px;border-radius:50%;border:4px solid var(--chip);border-top-color:var(--red);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(1turn)}}
@@ -193,7 +198,8 @@ const VAR = {
 };
 const VORDER = Object.keys(VAR);
 const has1st = c => c && c.variants && c.variants.some(x => x.startsWith('1stEdition') || x.startsWith('x:1st Edition'));
-const vlabel = (v, c) => (v === 'normal' && has1st(c)) ? 'Unlimited'
+const vlabel = (v, c) => { const m = String(v).match(/^(.*)@([a-z-]+)$/); return m ? vlabel1(m[1], c) + ' · ' + (LNAME[m[2]] || m[2]) : vlabel1(v, c); };
+const vlabel1 = (v, c) => (v === 'any' || v === 'card') ? 'Got it' : (v === 'normal' && has1st(c)) ? 'Unlimited'
   : (v === 'holofoil' && has1st(c)) ? 'Unlimited Holo'
   : VAR[v] || (String(v).startsWith('x:') ? String(v).slice(2) : String(v).replace(/^1stEdition/, '1st Edition ').replace(/([a-z])([A-Z])/g, '$1 $2')
   .replace(/holofoil/ig, 'Holo').replace(/\s+/g, ' ').trim().replace(/\b[a-z]/g, c => c.toUpperCase()));
@@ -234,7 +240,7 @@ function guessV(r, date) {
   return /holo|ex|gx|\bv\b|vmax|vstar|illustration|ultra|hyper|secret|shiny|double rare|ace spec|radiant|rainbow|promo|mega/.test(r) ? ['holofoil'] : ['normal'];
 }
 function indexData(raw, extra) {
-  const sets = raw.sets.map(s => ({ id: s[0], name: s[1], series: s[2], date: s[3], total: s[4], dexId: s[5] || '', dexSerie: s[6] || '' }));
+  const sets = raw.sets.map(s => ({ id: s[0], name: s[1], series: s[2], date: s[3], total: s[4], dexId: s[5] || '', dexSerie: s[6] || '', cat: s[7] || 'main', lang: s[8] || 'en' }));
   const rows = raw.cards.slice();
   if (extra && extra.sets) {
     for (const xs of extra.sets) {
@@ -253,11 +259,11 @@ function indexData(raw, extra) {
     else if (pic === 'g') { s = l = null; }
     else { s = pic; l = /images\.pokemontcg\.io\/.*\.png$/.test(pic) ? pic.replace(/\.png$/, '_hires.png') : pic.replace(/\/small$/, '/large'); }
     const imgs = [s].filter(Boolean), lgs = [l].filter(Boolean);
-    if (local && set.dexId && set.dexSerie) { const b = `https://assets.tcgdex.net/en/${set.dexSerie}/${set.dexId}/${local}`; imgs.push(b + '/low.webp'); lgs.push(b + '/high.webp'); }
+    if (local && set.dexId && set.dexSerie) { const b = `https://assets.tcgdex.net/${set.lang || 'en'}/${set.dexSerie}/${set.dexId}/${local}`; imgs.push(b + '/low.webp'); lgs.push(b + '/high.webp'); }
     const pid = r[11] || 0;
     if (pid) { imgs.push(`https://tcgplayer-cdn.tcgplayer.com/product/${pid}_200w.jpg`); lgs.push(`https://tcgplayer-cdn.tcgplayer.com/product/${pid}_in_1000x1000.jpg`, `https://tcgplayer-cdn.tcgplayer.com/product/${pid}_400w.jpg`); }
     return { id, name: r[2], num, rarity: r[4] || '', type: { P: 'Pokémon', T: 'Trainer', E: 'Energy' }[r[5]] || '', dexNums: r[6] || [],
-      set: { id: set.id, name: set.name, series: set.series, date: set.date, total: set.total }, imgs, lgs,
+      set: { id: set.id, name: set.name, series: set.series, date: set.date, total: set.total, cat: set.cat, lang: set.lang }, imgs, lgs, eu: r[13] || '',
       variants: (r[7] && r[7].length ? r[7] : ['normal']).slice(), extra: (r[8] || []).slice(), pid, tpx: r[12] || null, dexKey: set.dexId && local ? set.dexId + '|' + numNorm(local) : '', tcgdexId: set.dexId && local ? set.dexId + '-' + local : '' };
   });
   const byId = new Map(cards.map(c => [c.id, c])), byDex = new Map();
@@ -295,12 +301,12 @@ async function findCards(name) {
 async function setCards(setId) {
   const D = await need(), set = D.sets.find(s => s.id === setId);
   if (!set) throw new Error('That set is not in the card data.');
-  return { name: set.name, cards: D.cards.filter(c => c.set.id === setId).map(copyCard) };
+  return { name: set.name, cards: D.cards.filter(c => c.set.id === setId).map(copyCard), lang: set.lang };
 }
 async function loadSets() {
   const D = await need(), n = new Map();
   D.cards.forEach(c => n.set(c.set.id, (n.get(c.set.id) || 0) + 1));
-  return D.sets.filter(s => n.get(s.id)).map(s => ({ id: s.id, name: s.name, date: s.date, count: n.get(s.id) })).sort((a,b) => b.date.localeCompare(a.date));
+  return D.sets.filter(s => n.get(s.id)).map(s => ({ id: s.id, name: s.name, date: s.date, count: n.get(s.id), lang: s.lang, series: s.series })).sort((a,b) => b.date.localeCompare(a.date));
 }
 async function loadDex(from, to) {
   const D = await need();
@@ -434,6 +440,44 @@ function findCurrent(c) {
   return DATA.cards.find(x => matchKey(x) === k) || null;
 }
 /* bring a list up to date with the card data: new cards, new printings, pictures, and ids from older versions */
+/* ---------- what a list includes: card types, regional forms, languages ---------- */
+const CATS = [['main', 'Main set cards'], ['promo', 'Black Star promos'], ['kit', 'Trainer kits, decks & Battle Academy'],
+  ['stamp', 'Prize Pack, League & stamped promos'], ['misc', "McDonald's, blister & other promos"], ['wcd', 'World Championship decks'], ['energy', 'Energy sets']];
+const LANGS = [['en', 'English'], ['ja', 'Japanese'], ['zh-tw', 'Chinese (Traditional)'], ['zh-cn', 'Chinese (Simplified)'], ['ko', 'Korean'], ['th', 'Thai'], ['id', 'Indonesian']];
+const EU = [['fr', 'French', 'f'], ['de', 'German', 'd'], ['it', 'Italian', 'i'], ['es', 'Spanish', 's'], ['pt', 'Portuguese', 'p']];
+const LNAME = Object.fromEntries([...LANGS, ...EU.map(x => [x[0], x[1]])]);
+const LSHORT = { en: 'EN', ja: 'JP', 'zh-tw': 'TC', 'zh-cn': 'SC', ko: 'KR', th: 'TH', id: 'ID', fr: 'FR', de: 'DE', it: 'IT', es: 'ES', pt: 'PT' };
+const defInc = () => ({ cats: { main: 1, promo: 1, kit: 1, stamp: 1, misc: 1, wcd: 0, energy: 0 }, regional: true, langs: ['en'], eu: [] });
+const PLAIN = new Set(['normal', 'holofoil', 'reverseHolofoil', '1stEditionNormal', '1stEditionHolofoil']);
+const incOf = list => list.inc || (list.inc = defInc());
+const REGIONAL = /\b(alolan|galarian|hisuian|paldean)\b/i;
+function allowed(list, c) {
+  const inc = incOf(list), lang = c.set.lang || 'en';
+  if (lang === 'en') { if (!inc.langs.includes('en') && !inc.eu.some(l => (c.eu || '').includes(EU.find(x => x[0] === l)[2]))) return false; }
+  else if (!inc.langs.includes(lang)) return false;
+  if (!inc.cats[c.set.cat || 'main']) return false;
+  if (!inc.regional && REGIONAL.test(c.name)) return false;
+  return true;
+}
+function incHtml(inc, kind) {
+  const box = (attr, on, label) => `<label class="opt"><input type="checkbox" ${attr} ${on ? 'checked' : ''}> ${esc(label)}</label>`;
+  if (kind === 'set') return `<div class="field"><span>Also track these language printings (extra buttons on each card)</span>
+    <div class="cols">${EU.map(([k, n]) => box(`data-eu="${k}"`, inc.eu.includes(k), n)).join('')}</div></div>`;
+  return `<div class="field"><span>Card types</span>${CATS.map(([k, n]) => box(`data-cat="${k}"`, inc.cats[k], n)).join('')}
+      ${box('data-reg', inc.regional, 'Regional forms (Alolan, Galarian, Hisuian, Paldean)')}</div>
+    <div class="field"><span>Languages: separate cards</span><div class="cols">${LANGS.map(([k, n]) => box(`data-lang="${k}"`, inc.langs.includes(k), n)).join('')}</div></div>
+    <div class="field"><span>Languages: extra printings of English cards</span><div class="cols">${EU.map(([k, n]) => box(`data-eu="${k}"`, inc.eu.includes(k), n)).join('')}</div></div>`;
+}
+function readInc(el, base) {
+  const inc = JSON.parse(JSON.stringify(base || defInc()));
+  el.querySelectorAll('[data-cat]').forEach(i => inc.cats[i.dataset.cat] = i.checked ? 1 : 0);
+  const reg = el.querySelector('[data-reg]'); if (reg) inc.regional = reg.checked;
+  if (el.querySelector('[data-lang]')) inc.langs = [...el.querySelectorAll('[data-lang]:checked')].map(i => i.dataset.lang);
+  if (el.querySelector('[data-eu]')) inc.eu = [...el.querySelectorAll('[data-eu]:checked')].map(i => i.dataset.eu);
+  if (!inc.langs.length && !inc.eu.length) inc.langs = ['en'];
+  return inc;
+}
+
 function syncList(list) {
   if (!DATA) return { added: 0, moved: 0 };
   let added = 0, moved = 0;
@@ -467,21 +511,26 @@ function syncList(list) {
   /* the same card can now appear twice if an old copy and a new copy both matched */
   const seen = new Set(); list.cards = list.cards.filter(c => seen.has(c.id) ? false : seen.add(c.id));
   const kind = list.kind || 'master';
-  if (kind === 'master' || kind === 'set') {
-    const t = ' ' + clean(list.name) + ' ';
-    for (const c of DATA.cards) {
-      if (seen.has(c.id)) continue;
-      if (kind === 'master' ? c.search.includes(t) : c.set.id === list.setId) { list.cards.push(copyCard(c)); seen.add(c.id); added++; }
-    }
+  if (kind === 'set') {
+    for (const c of DATA.cards) if (!seen.has(c.id) && c.set.id === list.setId) { list.cards.push(copyCard(c)); seen.add(c.id); added++; }
   }
   if (kind === 'master') {
-    const cam = list.cameos ? cameoIds(dexOfName(list.name)) : {};
-    list.cards = list.cards.filter(c => !c.cameo || cam[c.id] !== undefined);           /* cameos switched off */
-    for (const [id, note] of Object.entries(cam)) {
+    const t = ' ' + clean(list.name) + ' ', dexNo = dexOfName(list.name);
+    const named = c => c.search.includes(t) || (dexNo > 0 && c.dexNums.includes(dexNo));
+    const want = new Map();
+    for (const c of DATA.cards) if (named(c) && allowed(list, c)) want.set(c.id, null);
+    const cam = list.cameos ? cameoIds(dexNo) : {};
+    for (const [id, note] of Object.entries(cam)) { const c = DATA.byId.get(id); if (c && !want.has(id) && allowed(list, c)) want.set(id, note); }
+    const before = list.cards.length;
+    list.cards = list.cards.filter(c => c.manual || c.added || want.has(c.id) || !DATA.byId.has(c.id));
+    list.removed = before - list.cards.length;
+    const have = new Set(list.cards.map(c => c.id));
+    for (const [id, note] of want) {
       const ex = list.cards.find(c => c.id === id);
-      if (ex) { if (ex.cameo) ex.cameoNote = note; continue; }
-      const c = DATA.byId.get(id); if (!c) continue;
-      const n = copyCard(c); n.cameo = true; n.cameoNote = note; list.cards.push(n); seen.add(id); added++;
+      if (ex) { if (note !== null) { ex.cameo = true; ex.cameoNote = note; } else delete ex.cameo; continue; }
+      if (have.has(id)) continue;
+      const n = copyCard(DATA.byId.get(id)); if (note !== null) { n.cameo = true; n.cameoNote = note; }
+      list.cards.push(n); added++;
     }
   }
   sortCards(list.cards);
@@ -597,6 +646,7 @@ function attachSuggest(input, source, onPick) {
 /* ---------- text shown for a card ---------- */
 const numText = c => c.dex ? 'No. ' + pad3(c.dex) : c.num ? '#' + c.num + (c.set.total ? '/' + c.set.total : '') : '';
 function metaText(c) {
+  if (c.set && c.set.lang && c.set.lang !== 'en') return [LSHORT[c.set.lang] || c.set.lang, numText(c), c.rarity].filter(Boolean).join(' · ');
   if (c.dex) return numText(c) + (c.pick ? ' · ' + c.pick.set + ' #' + c.pick.num : '');
   return [numText(c), c.rarity].filter(Boolean).join(' · ');
 }
@@ -649,7 +699,7 @@ function addCards(list) {
   chooser(list, { title: 'Add cards', q: list.kind === 'master' ? list.name : '', manual: true, exact: false,
     onPick: async b => {
       if (list.cards.some(c => c.id === b.id)) throw new Error('Already in this list.');
-      const full = copyCard(b);
+      const full = copyCard(b); full.added = true;
       list.cards.push(full); sortCards(list.cards); list.updated = Date.now(); save(); renderList();
       toast(`${full.name} added`);
     } });
@@ -697,7 +747,14 @@ function sortCards(cards) {
 
 /* ---------- list math ---------- */
 const getList = id => db.lists.find(l => l.id === id);
-function itemsOf(list, card) { return list.variants ? card.variants : ['any']; }
+function itemsOf(list, card) {
+  const base = list.variants ? card.variants : ['any'], inc = list.inc;
+  if (!inc || !inc.eu || !inc.eu.length || (card.set.lang || 'en') !== 'en' || card.dex) return base;
+  const out = inc.langs.includes('en') || list.kind === 'set' ? base.slice() : [];
+  const std = base.filter(v => v === 'any' || PLAIN.has(v));
+  for (const [l, , ch] of EU) if (inc.eu.includes(l) && (card.eu || '').includes(ch)) out.push(...(std.length ? std : base.slice(0, 1)).map(v => v + '@' + l));
+  return out.length ? out : base;
+}
 function isOwned(list, card, v) {
   if (v === 'any') return !!list.owned[card.id + '|any'] || card.variants.some(x => list.owned[card.id + '|' + x]);
   return !!list.owned[card.id + '|' + v];
@@ -737,7 +794,7 @@ function ask(msg, okLabel) {
 /* ---------- home ---------- */
 let newKind = 'master';
 const KINDS = {
-  master: ['Pokémon', 'Type a Pokémon and every English card it appears on is pulled in, with each printing (holo, reverse holo, 1st edition).'],
+  master: ['Pokémon', 'Type a Pokémon and every card of it is pulled in, with each printing. Open “What to include” to pick card types, regional forms and languages.'],
   set: ['Whole set', 'Pick a set and get its complete master list: every card and every printing.'],
   dex: ['Pokédex', 'One slot for every Pokémon. Tick a slot when you own any card of it, and choose which card fills it if you like.'],
   custom: ['Custom', 'An empty list you fill yourself: search any card (Pokémon, trainers, energy) or add one by hand.']
@@ -753,9 +810,12 @@ function renderHome() {
       </div>
       <p class="hint" style="margin:6px 2px 10px">${KINDS[newKind][1]}</p>
       ${newKind === 'master' ? `<div class="add"><input type="text" id="pk" placeholder="e.g. Pikachu, Mr. Mime, Umbreon" autocomplete="off" autocapitalize="words" enterkeyhint="search"><button class="btn" id="goBtn">Find cards</button></div>
-          <label class="opt" style="margin-top:6px"><input type="checkbox" id="camC" checked style="width:22px;height:22px;accent-color:var(--red)"> Include cameos (cards where it appears in another card's artwork)</label>`
+          <details class="inc"><summary>What to include</summary>
+            <label class="opt"><input type="checkbox" id="camC" checked> Cameos (it appears in another card's artwork)</label>
+            ${incHtml(db.incDefault || defInc(), 'master')}</details>`
       : newKind === 'set' ? `<div class="add"><input type="search" id="setF" placeholder="Filter sets, e.g. Surging" autocomplete="off"></div>
-          <div class="add" style="margin-top:8px"><select id="setS" aria-label="Set"><option>Loading sets…</option></select><button class="btn" id="goBtn">Build list</button></div>`
+          <div class="add" style="margin-top:8px"><select id="setS" aria-label="Set"><option>Loading sets…</option></select><button class="btn" id="goBtn">Build list</button></div>
+          <details class="inc"><summary>Languages</summary>${incHtml(defInc(), 'set')}</details>`
       : newKind === 'dex' ? `<div class="add"><select id="dexR" aria-label="Which Pokémon">
           <option value="1-99999">Every Pokémon (National Pokédex)</option>
           ${GENS.map((g, i) => `<option value="${i ? GENS[i-1][0] + 1 : 1}-${g[0]}">Generation ${i + 1} · ${g[1]} (#${i ? GENS[i-1][0] + 1 : 1}–${g[0]})</option>`).join('')}
@@ -777,17 +837,18 @@ function renderHome() {
   const progN = (n, t) => { const p = st.querySelector('#prog'); if (p) p.textContent = `Loading card details… ${n} of ${t}`; };
   const make = (extra) => {
     const list = Object.assign({ id: uid(), kind: newKind, created: Date.now(), updated: Date.now(), refreshed: Date.now(), variants: true, cards: [], owned: {}, hidden: {} }, extra);
-    if (list.cameos) syncList(list);
+    if (list.kind === 'master') syncList(list);
     sortCards(list.cards); db.lists.push(list); save(); filter = list.cards.length ? 'need' : 'all'; openList(list.id);
   };
   if (newKind === 'master') attachSuggest(form.pk, SUGGEST.pokemon, () => form.requestSubmit ? form.requestSubmit() : go.click());
   if (newKind === 'set') {
     const sel = form.querySelector('#setS'), fl = form.querySelector('#setF');
     let all = [];
-    const fill = () => { const q = clean(fl.value); const ok = all.filter(x => !q || clean(x.name + ' ' + x.id + ' ' + x.date.slice(0, 4)).includes(q));
-      sel.innerHTML = ok.length ? ok.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.date.slice(0, 4))}, ${x.count} cards)</option>`).join('') : '<option value="">No sets match</option>'; };
-    attachSuggest(fl, q => all.filter(x => clean(x.name + ' ' + x.date.slice(0, 4)).includes(q)).slice(0, 8)
-      .map(x => ({ label: x.name, sub: `${x.date.slice(0, 4)} · ${x.count} cards`, value: x.name, id: x.id })), it => { fill(); sel.value = it.id; });
+    const words = q => clean(q).split(' ').filter(Boolean), hayOf = x => clean(x.name + ' ' + x.id + ' ' + x.series + ' ' + x.date.slice(0, 4) + ' ' + (LNAME[x.lang] || ''));
+    const fill = () => { const ws = words(fl.value); const ok = all.filter(x => { const h = hayOf(x); return ws.every(w => h.includes(w)); });
+      sel.innerHTML = ok.length ? ok.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.lang !== 'en' ? ' · ' + esc(LSHORT[x.lang] || x.lang) : ''} (${esc(x.date.slice(0, 4))}, ${x.count} cards)</option>`).join('') : '<option value="">No sets match</option>'; };
+    attachSuggest(fl, q => all.filter(x => { const h = hayOf(x); return words(q).every(w => h.includes(w)); }).slice(0, 8)
+      .map(x => ({ label: x.name, sub: `${x.lang !== 'en' ? (LNAME[x.lang] || x.lang) + ' · ' : ''}${x.date.slice(0, 4)} · ${x.count} cards`, value: x.name, id: x.id })), it => { fill(); sel.value = it.id; });
     loadSets().then(l => { all = l; fill(); }).catch(e => { sel.innerHTML = '<option value="">Could not load sets</option>'; st.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     fl.oninput = fill;
   }
@@ -800,17 +861,18 @@ function renderHome() {
         if (dup) return openList(dup.id);
         busy = true; go.disabled = true; prog(`Searching every set for ${name}…`);
         const { cards } = await findCards(name);
-        if (!cards.length) { st.innerHTML = `<p class="err">No cards found named “${esc(name)}”. Check the spelling, or start a Custom list and add it by hand.</p>`; return; }
+        if (!cards.length && !dexOfName(name)) { st.innerHTML = `<p class="err">No cards found named “${esc(name)}”. Check the spelling, or start a Custom list and add it by hand.</p>`; return; }
         let cam = form.querySelector('#camC').checked;
         if (cam) { prog('Loading the cameo list…'); try { await loadCameos(); } catch (e) { toast(e.message); } }
-        make({ name: name.replace(/\b\w/g, c => c.toUpperCase()), cards, cameos: cam });
+        const inc = readInc(form.querySelector('details.inc')); db.incDefault = inc;
+        make({ name: name.replace(/\b\w/g, c => c.toUpperCase()), cards, cameos: cam, inc });
       } else if (newKind === 'set') {
         const id = form.querySelector('#setS').value; if (!id) return;
         const dup = db.lists.find(l => l.kind === 'set' && l.setId === id);
         if (dup) return openList(dup.id);
         busy = true; go.disabled = true; prog('Loading the set…');
         const r = await setCards(id);
-        make({ name: r.name, setId: id, cards: r.cards });
+        make({ name: r.name, setId: id, cards: r.cards, inc: readInc(form.querySelector('details.inc')) });
       } else if (newKind === 'dex') {
         const sel = form.querySelector('#dexR'), [from, to] = sel.value.split('-').map(Number);
         busy = true; go.disabled = true; prog('Loading the Pokédex…');
@@ -854,6 +916,7 @@ function priceRec(c) {
 const tpVal = o => o ? (o.m ?? o.mid ?? o.l ?? null) : null;
 /* market price for one printing of a card, or null when TCGplayer has no matching listing */
 function priceOf(c, v) {
+  if (String(v).includes('@')) return null;                 /* prices are for English printings */
   const p = priceRec(c); if (!p) return null;
   if (v === 'any' || v === 'card') {
     const vals = Object.values(p.tp).map(tpVal).filter(x => x != null);
@@ -980,7 +1043,7 @@ function visible(list, c) {
   else if (hid) return false;
   else if (filter === 'need' && st.got >= st.total) return false;
   else if (filter === 'owned' && st.got === 0) return false;
-  if (query) { const q = clean(query); const hay = clean([c.set.name, c.set.series, c.num, c.rarity, c.name, c.set.date && c.set.date.slice(0,4), c.pick && c.pick.set, c.dex && pad3(c.dex)].join(' ')); if (!q.split(' ').every(w => hay.includes(w))) return false; }
+  if (query) { const q = clean(query); const hay = clean([c.set.name, c.set.series, c.num, c.rarity, c.name, c.set.date && c.set.date.slice(0,4), c.pick && c.pick.set, c.dex && pad3(c.dex), LSHORT[c.set.lang || 'en'], LNAME[c.set.lang || 'en'], c.cameo ? 'cameo' : ''].join(' ')); if (!q.split(' ').every(w => hay.includes(w))) return false; }
   return true;
 }
 function drawCards(list) {
@@ -1171,7 +1234,8 @@ function listOptions(list) {
   sheet(`<h3>${esc(list.name)} options</h3>
     ${list.kind === 'dex' ? '' : `<label class="opt"><input type="checkbox" id="varT" ${list.variants ? 'checked' : ''}> Track each version separately (holo, reverse holo, 1st edition)</label>
     <p>Turn this off to count each card once, whatever its finish.</p>`}
-    ${(list.kind || 'master') === 'master' ? `<label class="opt"><input type="checkbox" id="camT" ${list.cameos ? 'checked' : ''}> Include cameo cards (where ${esc(list.name)} appears in another card's artwork)</label>` : ''}
+    ${(list.kind || 'master') === 'master' ? `<label class="opt"><input type="checkbox" id="camT" ${list.cameos ? 'checked' : ''}> Include cameo cards (where ${esc(list.name)} appears in another card's artwork)</label>
+      <div id="incBox">${incHtml(incOf(list), 'master')}</div>` : list.kind === 'set' ? `<div id="incBox">${incHtml(incOf(list), 'set')}</div>` : ''}
     <div class="field"><span>List name</span><input type="text" id="nmI" value="${esc(list.name)}"></div>
     ${(list.kind || 'master') === 'master' || list.kind === 'set' ? `<p>Last checked for new cards ${new Date(list.refreshed || list.created).toLocaleDateString()}.</p>` : ''}
     <p>${list.picsSaved ? `Pictures saved for offline use ${new Date(list.picsSaved).toLocaleDateString()}. Save again after adding cards.` : 'Pictures are not saved for offline use yet. Use “Save pictures offline” on the list.'}</p>
@@ -1180,12 +1244,15 @@ function listOptions(list) {
     el.querySelector('#svB').onclick = async () => {
       const vt = el.querySelector('#varT'); if (vt) list.variants = vt.checked;
       list.name = el.querySelector('#nmI').value.trim() || list.name;
-      const ct = el.querySelector('#camT');
-      if (ct && ct.checked !== !!list.cameos) {
-        list.cameos = ct.checked;
-        if (list.cameos) { const b = el.querySelector('#svB'); b.disabled = true; b.textContent = 'Loading cameos…'; try { await loadCameos(); } catch (e) { toast(e.message); } }
-        const before = list.cards.length; syncList(list);
-        toast(list.cameos ? `${Math.max(0, list.cards.length - before)} cameo cards added` : 'Cameo cards removed');
+      const ct = el.querySelector('#camT'), ib = el.querySelector('#incBox');
+      const newInc = ib ? readInc(ib, incOf(list)) : null;
+      const changed = (ct && ct.checked !== !!list.cameos) || (newInc && JSON.stringify(newInc) !== JSON.stringify(incOf(list)));
+      if (changed) {
+        if (ct) list.cameos = ct.checked;
+        if (newInc) list.inc = newInc;
+        if (list.cameos) { try { await loadCameos(); } catch (e) {} }
+        const r = syncList(list);
+        toast(`${r.added} card${r.added === 1 ? '' : 's'} added${list.removed ? `, ${list.removed} removed` : ''}`);
       }
       save(); closeSheet(); renderList();
     };

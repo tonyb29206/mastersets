@@ -21,6 +21,98 @@ def numkey(n):
     m = re.match(r'^([A-Z]*)0*(\d+)([A-Z]*)$', n)
     return f'{m.group(1)}{int(m.group(2))}{m.group(3)}' if m else n
 
+def put(c, i, v):
+    defaults = {6: [], 7: [], 8: [], 9: '', 10: '', 11: 0, 12: {}, 13: ''}
+    while len(c) <= i: c.append(defaults.get(len(c), ''))
+    c[i] = v
+
+# ---------------- set categories (lists choose which kinds to include) ----------------
+def classify(name, sid=''):
+    n = name.lower()
+    if 'world championship' in n: return 'wcd'
+    if re.search(r'prize pack|league|professor program|player placement|holiday calendar|countdown calendar|championship', n): return 'stamp'
+    if re.search(r'trainer kit|my first battle|battle academy|trading card game classic|tcg classic|deck exclusive|deck kit|first partner|starter|theme deck|battle stadium|trainer kit', n): return 'kit'
+    if re.search(r"mcdonald|burger king|kids wb|miscellaneous|blister|alternate art|pikachu world|best of|southeast asia|e-reader sample|futsal|trick or trade|ash vs|poké card creator|poke card creator", n): return 'misc'
+    if 'promo' in n or re.search(r'(^|-)p$', sid.lower()) or re.search(r'pop series', n): return 'promo'
+    if re.search(r'energ', n): return 'energy'
+    return 'main'
+
+# ---------------- Japanese, Thai, Indonesian, Korean cards (TCGdex data-asia) ----------------
+ASIA_LANGS = {'ja': 'Japanese', 'th': 'Thai', 'id': 'Indonesian', 'ko': 'Korean', 'zh-tw': 'Chinese (Trad.)', 'zh-cn': 'Chinese (Simp.)'}
+SERIE_EN = {'SV': 'Scarlet & Violet', 'S': 'Sword & Shield', 'SM': 'Sun & Moon', 'XY': 'XY', 'XYb': 'XY', 'BW': 'Black & White', 'DP': 'Diamond & Pearl',
+            'DPt': 'Platinum', 'L': 'LEGEND', 'ADV': 'ADV', 'PCG': 'PCG', 'e': 'e-Card', 'neo': 'neo', 'VS': 'VS', 'web': 'web', 'PMCG': 'Original series',
+            'M': 'Mega Evolution', 'Miscellaneous': 'Miscellaneous'}
+JA_PREFIX = [('ロケット団の', "Team Rocket's "), ('ヒスイ', 'Hisuian '), ('アローラ', 'Alolan '), ('ガラル', 'Galarian '), ('パルデア', 'Paldean '),
+             ('メガ', 'Mega '), ('ダーク', 'Dark '), ('ライト', 'Light '), ('かがやく', 'Radiant '), ('ひかる', 'Shining '),
+             ('カツラの', "Blaine's "), ('ヒビキの', "Ethan's "), ('シロナの', "Cynthia's "), ('Nの', "N's "), ('リーリエの', "Lillie's "),
+             ('マリィの', "Marnie's "), ('ナンジャモの', "Iono's "), ('ホップの', "Hop's "), ('エリカの', "Erika's "), ('タケシの', "Brock's "),
+             ('カスミの', "Misty's "), ('マチスの', "Lt. Surge's "), ('ナツメの', "Sabrina's "), ('キョウの', "Koga's "), ('サカキの', "Giovanni's "),
+             ('スティーブンの', "Steven's "), ('アセロラの', "Acerola's "), ('ボタンの', "Penny's "), ('ペパーの', "Arven's "), ('ネモの', "Nemona's "),
+             ('ダイゴの', "Steven's "), ('グラジオの', "Gladion's "), ('ククイの', "Kukui's "), ('アカギの', "Cyrus's "), ('フラダリの', "Lysandre's "),
+             ('トレーナーの', "Trainer's "), ('アオキの', "Larry's "), ('ブラック', 'Black '), ('ホワイト', 'White '), ('アカツキ', 'Bloodmoon '), ('ゲンガーの', ''), ('ハルトの', ''), ('ダンデの', "Leon's "), ('キバナの', "Raihan's "), ('ルリナの', "Nessa's "), ('ナンジャモ', 'Iono'), ('リップの', "Tulip's "), ('ポピーの', "Poppy's "), ('ライムの', "Ryme's "), ('グルーシャの', "Grusha's "), ('みんなの', "Everyone's "), ('わるい', 'Dark '), ('いいひとの', ''), ('R団の', "Team Rocket's ")]
+def name_dict(src, key='name'):
+    m = re.search(r'\n\t' + key + r':\s*\{(.*?)\n\t\}', src, re.S)
+    if not m: return {}
+    out = {}
+    for k, v1, v2 in re.findall(r'''\n\t\t'?([\w-]+)'?:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')''', m.group(1)):
+        out[k] = (v1 if v1 else v2).replace("\\'", "'")
+    return out
+def add_asia(sets, cards, stats, species_ja, dex_en):
+    root = os.path.join(DX, 'data-asia')
+    if not os.path.isdir(root): print('no data-asia folder, skipped Asian cards'); return
+    ja_names = sorted(species_ja.items(), key=lambda kv: -len(kv[0]))
+    forms = [('ヒート', 'Heat '), ('ウォッシュ', 'Wash '), ('フロスト', 'Frost '), ('スピン', 'Fan '), ('カット', 'Mow '),
+             ('みどりのめん', 'Teal Mask '), ('いどのめん', 'Wellspring Mask '), ('かまどのめん', 'Hearthflame Mask '), ('いしずえのめん', 'Cornerstone Mask '),
+             ('たいようのすがた', 'Sunny Form'), ('あまみずのすがた', 'Rainy Form'), ('ゆきぐものすがた', 'Snowy Form'), ('オリジン', 'Origin '),
+             ('＆', ' & '), ('ＧＸ', 'GX'), ('ＥＸ', 'EX'), ('ｅｘ', 'ex'), ('ＶＭＡＸ', 'VMAX'), ('ＶＳＴＡＲ', 'VSTAR'), ('Ｖ', 'V')]
+    def english(ja):
+        if not ja: return ''
+        t, hit = ja, False
+        for jn, en in ja_names:
+            if jn in t: t = t.replace(jn, ' ' + en + ' '); hit = True
+        if not hit: return ''
+        for jp, ep in JA_PREFIX + forms: t = t.replace(jp, ep)
+        t = re.sub(r'\s+', ' ', t).strip()
+        t = re.sub(r'\s+(ex|EX|GX|V|VMAX|VSTAR|LEGEND|BREAK|LV\.X)(?=\s|$)', r' \1', t)
+        return t
+    for f in sorted(glob.glob(os.path.join(root, '*', '*.ts'))):
+        src = open(f, encoding='utf-8').read()
+        sid = ts_str(src, r'\n\tid')
+        if not sid: continue
+        serie = os.path.basename(os.path.dirname(f))
+        snames = name_dict(src)
+        rd = name_dict(src, 'releaseDate') or {}
+        rd_one = ts_str(src, r'\n\treleaseDate')
+        oc = re.search(r'\n\tcardCount:\s*\{[^}]*?official:\s*(\d+)', src, re.S)
+        per_lang = {}
+        for cf in sorted(glob.glob(os.path.join(glob.escape(f[:-3]), '*.ts'))):
+            csrc = open(cf, encoding='utf-8').read()
+            names = name_dict(csrc)
+            if not names: continue
+            local = os.path.basename(cf)[:-3]
+            dm = re.search(r'\n\tdexId:\s*\[([^\]]*)\]', csrc)
+            dexn = [int(x) for x in re.findall(r'\d+', dm.group(1))] if dm else []
+            rar = ts_str(csrc, r'\n\trarity') or ''; cat = (ts_str(csrc, r'\n\tcategory') or 'P')[:1].upper()
+            core, extra = [], []
+            for v in (parse_variants(csrc) or []):
+                k, is_core = variant(v); (core if is_core else extra).append(k)
+            core = list(dict.fromkeys(core)) or ['normal']; extra = [k for k in dict.fromkeys(extra) if k not in core]
+            en = names.get('en') or (english(names.get('ja', '')) if cat == 'P' else '') or (names.get('id') if dexn else '') or (dex_en[dexn[0] - 1] if dexn and dexn[0] <= len(dex_en) and cat == 'P' else '') or names.get('ja') or names.get('id') or next(iter(names.values()))
+            for lang in names:
+                if lang not in ASIA_LANGS: continue
+                per_lang.setdefault(lang, []).append([None, local, en, local, '' if rar.lower() == 'none' else rar, cat, dexn, core, extra, 't', local])
+        for lang, rows in per_lang.items():
+            date = (rd.get(lang) or rd.get('ja') or rd_one or next(iter(rd.values()), '') or '').replace('/', '-')
+            disp = snames.get(lang) or snames.get('ja') or snames.get('en') or snames.get('id') or sid
+            sets.append([f'{lang}-{sid}', disp, f"{ASIA_LANGS[lang]} · {SERIE_EN.get(serie, serie)} · {sid}", date or '2000-01-01',
+                         int(oc.group(1)) if oc and int(oc.group(1)) else '', sid, serie, classify(disp + ' ' + snames.get('id', ''), sid), lang])
+            si = len(sets) - 1
+            for r in rows:
+                r[0] = si
+                while r and r[-1] in ('', []): r.pop()
+                cards.append(r)
+            stats['asia_sets'] += 1; stats['asia_cards_' + lang] += len(rows)
+
 # ---------------- TCGdex printings ----------------
 def ts_str(block, key):
     m = re.search(key + r'''\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')''', block)
@@ -109,7 +201,9 @@ for f in glob.glob(os.path.join(DX, 'data', '*', '*.ts')):
         local = os.path.basename(cf)[:-3]
         rar = ts_str(csrc, r'\n\trarity'); cat = ts_str(csrc, r'\n\tcategory') or ''
         dm = re.search(r'\n\tdexId:\s*\[([^\]]*)\]', csrc)
-        cards[numkey(local)] = {'local': local, 'name': en_name(csrc), 'variants': parse_variants(csrc),
+        nm = re.search(r'\n\tname:\s*\{(.*?)\n\t\}', csrc, re.S)
+        eu = ''.join(ch for lg, ch in (('fr', 'f'), ('de', 'd'), ('it', 'i'), ('es', 's'), ('pt', 'p')) if nm and re.search(r'\n\t\t' + lg + r':', nm.group(1)))
+        cards[numkey(local)] = {'local': local, 'name': en_name(csrc), 'variants': parse_variants(csrc), 'eu': eu,
                                 'rarity': '' if (rar or '').lower() == 'none' else (rar or ''), 'cat': cat[:1].upper(),
                                 'dex': [int(x) for x in re.findall(r'\d+', dm.group(1))] if dm else []}
     serie_name = en_name(open(serie_file, encoding='utf-8').read()) if os.path.exists(serie_file) else ''
@@ -152,7 +246,7 @@ for s in sets_raw:
     ds = find_dex_set(s['name'])
     stats['sets'] += 1; stats['sets_matched'] += bool(ds)
     if ds: ds['used'] = True; ds.setdefault('ptcg', s['id'])
-    sets.append([s['id'], s['name'], s['series'], date, s.get('printedTotal') or s.get('total') or '', ds['id'] if ds else '', ds['serie'] if ds else ''])
+    sets.append([s['id'], s['name'], s['series'], date, s.get('printedTotal') or s.get('total') or '', ds['id'] if ds else '', ds['serie'] if ds else '', classify(s['name'], s['id']), 'en'])
     path = os.path.join(PT, 'cards', 'en', s['id'] + '.json')
     if not os.path.exists(path): continue
     for c in json.load(open(path, encoding='utf-8')):
@@ -180,6 +274,7 @@ for s in sets_raw:
         row += [extra, pic, dc['local'] if dc else '']
         while row and row[-1] in ('', [], 'p'): row.pop()
         cards.append([len(sets) - 1] + row)
+        if dc and dc.get('eu'): put(cards[-1], 13, dc['eu'])
 
 # ---------------- cards only TCGdex has ----------------
 def dex_row(set_index, set_code, dc, date):
@@ -190,6 +285,7 @@ def dex_row(set_index, set_code, dc, date):
     core = list(dict.fromkeys(core)); extra = [k for k in dict.fromkeys(extra) if k not in core]
     num = dc['local']
     row = [set_index, num, dc["name"] or "?", num, dc['rarity'], dc['cat'] or 'P', dc['dex'], core, extra, 't', dc['local']]
+    if dc.get('eu'): put(row, 13, dc['eu'])
     while row and row[-1] in ('', []): row.pop()
     return row
 for ds in dex_sets.values():
@@ -202,7 +298,7 @@ for ds in dex_sets.values():
     if ds.get('used'): continue
     en = [dc for dc in ds['cards'].values() if dc['name']]
     if not en or not ds['date']: continue
-    sets.append([ds['id'], ds['name'], ds['serieName'], ds['date'], ds['total'] or len(en), ds['id'], ds['serie']])
+    sets.append([ds['id'], ds['name'], ds['serieName'], ds['date'], ds['total'] or len(en), ds['id'], ds['serie'], classify(ds['name'], ds['id']), 'en'])
     stats['tcgdex_extra_sets'] += 1
     for dc in en:
         cards.append(dex_row(len(sets) - 1, ds['id'], dc, ds['date'])); stats['tcgdex_extra_cards'] += 1
@@ -285,12 +381,17 @@ def match_cameos(rows, sets, cards, species):
 
 # ---------------- TCGplayer catalog via TCGCSV (run weekly by the GitHub Action) ----------------
 TCGCSV = os.environ.get('TCGCSV', '')
+FINISH = {'holo': 'holofoil', 'holofoil': 'holofoil', 'non-holo': 'normal', 'non holo': 'normal', 'normal': 'normal',
+          'reverse holo': 'reverseHolofoil', 'reverse holofoil': 'reverseHolofoil', '1st edition': '1stEditionNormal',
+          '1st edition holo': '1stEditionHolofoil', '1st edition holofoil': '1stEditionHolofoil', 'unlimited': 'normal'}
+FINISH_X = re.compile(r'^(cosmos|cracked ice|mirror|galaxy|sheen|confetti|tinsel|sparkle|crosshatch|water web|energy|poke ?ball|master ?ball|shadowless|unlimited holo|1st edition|staff|reverse)', re.I)
 SUBTYPE = {'normal': 'normal', 'holofoil': 'holofoil', 'reverse holofoil': 'reverseHolofoil', '1st edition': '1stEditionNormal',
            '1st edition normal': '1stEditionNormal', '1st edition holofoil': '1stEditionHolofoil', 'unlimited': 'normal',
            'unlimited normal': 'normal', 'unlimited holofoil': 'holofoil'}
 SKIP_GROUP = re.compile(r'jumbo', re.I)
 def tcgcsv_get(path):
     import urllib.request, time
+    err = None
     for attempt in range(4):
         try:
             req = urllib.request.Request(TCGCSV + path, headers={'User-Agent': 'MasterSetsApp-weekly-sync (personal collection tracker; GitHub Actions)'})
@@ -301,6 +402,26 @@ def tcgcsv_get(path):
         except Exception as e:
             time.sleep(3 * (attempt + 1)); err = e
     print('   TCGCSV failed for', path, err); return None
+def split_product(raw):
+    """'Hisuian Growlithe - 070/189 (Cosmos Holo)' -> ('Hisuian Growlithe', ['Cosmos Holo'])"""
+    name, labels = raw.strip(), []
+    while True:
+        m = re.search(r'\s*[\(\[]([^\(\)\[\]]*)[\)\]]\s*$', name)
+        if not m: break
+        labels.insert(0, m.group(1).strip()); name = name[:m.start()].rstrip()
+    m = re.search(r'\s+-\s+([^-]*\d[^-]*)$', name)                 # ' - 070/189', ' - BW48', ' - 2004'
+    if m:
+        tail = m.group(1).strip(); name = name[:m.start()].rstrip()
+        if re.fullmatch(r'(19|20)\d\d', tail): labels.insert(0, tail)
+    labels = [l for l in labels if l and not re.fullmatch(r'\d+[a-z]?', l, re.I) and l.lower() not in ('delta species',)]
+    return name, labels
+def match_name(n):
+    return clean(re.sub(r'\s*[\(\[][^\)\]]*[\)\]]', '', n).replace('δ', ' ').replace('★', ' star '))
+def label_key(label):
+    l = label.lower().strip()
+    if l in FINISH: return FINISH[l], True
+    if FINISH_X.match(l): return 'x:' + label.replace('Holofoil', 'Holo'), True
+    return 'x:' + label, False
 def species_in(name, sp_list):
     t = ' ' + clean(name) + ' '
     best = [i + 1 for i, n in sp_list if (' ' + n + ' ') in t]
@@ -309,10 +430,12 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
     groups = tcgcsv_get('/groups')
     if not groups: print('TCGCSV: no groups, skipped'); return
     sp_list = sorted(((i, clean(n)) for i, n in enumerate(species)), key=lambda x: len(x[1]))
-    by_num_name = {}
-    for ci, c in enumerate(cards): by_num_name.setdefault((numkey(c[3]), clean(c[2])), []).append(ci)
-    in_set = {}
-    for ci, c in enumerate(cards): in_set.setdefault(c[0], {}).setdefault(numkey(c[3]), []).append(ci)
+    first = lambda n: (match_name(n).split(' ') or [''])[0]
+    vote_idx, in_set, set_size = {}, {}, Counter()
+    for ci, c in enumerate(cards):
+        if sets[c[0]][8] != 'en': continue
+        vote_idx.setdefault((numkey(c[3]), first(c[2])), set()).add(c[0])
+        in_set.setdefault(c[0], {}).setdefault(numkey(c[3]), []).append(ci); set_size[c[0]] += 1
     for g in sorted(groups, key=lambda g: g.get('publishedOn') or ''):
         gid, gname = g['groupId'], g['name']
         if SKIP_GROUP.search(gname): continue
@@ -326,41 +449,57 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
         items = []
         for p in prods:
             ext = {e.get('name'): e.get('value') for e in (p.get('extendedData') or [])}
-            num = (ext.get('Number') or '').strip()
-            if not num or (ext.get('Rarity') or '').lower() == 'code card': continue
-            full = num; num = num.split('/')[0].strip()
-            name = re.sub(r'\s+-\s+' + re.escape(ext.get('Number', '').strip()) + r'\s*$', '', p['name']).strip()
-            name = re.sub(r'\s+-\s+[A-Za-z]*\d+[a-z]?(/[A-Za-z]*\d+)?\s*$', '', name)
-            items.append((p['productId'], name, num, ext.get('Rarity') or '', ext.get('Card Type') or '', full))
+            full = (ext.get('Number') or '').strip()
+            if not full or (ext.get('Rarity') or '').lower() == 'code card': continue
+            name, labels = split_product(p['name'])
+            items.append(dict(pid=p['productId'], name=name, labels=labels, num=full.split('/')[0].strip(), full=full,
+                              rar=ext.get('Rarity') or '', ctype=ext.get('Card Type') or ''))
         if not items: continue
         stats['tcg_groups'] += 1
         votes = Counter()
-        for _, name, num, _, _, _ in items:
-            for ci in by_num_name.get((numkey(num), clean(name)), []): votes[cards[ci][0]] += 1
+        for it in items:
+            for si in vote_idx.get((numkey(it['num']), first(it['name'])), ()): votes[si] += 1
         target = None
         if votes:
             si, n = votes.most_common(1)[0]
-            if n >= max(2, 0.5 * len(items)) or (len(items) <= 2 and n == len(items)): target = si
-        if target is None:
-            sets.append([f'tcg{gid}', gname, 'TCGplayer extras', (g.get('publishedOn') or '2000-01-01')[:10], '', '', ''])
-            target = len(sets) - 1; stats['tcg_new_sets'] += 1; new_set = True
+            distinct = len({(numkey(it['num']), first(it['name'])) for it in items})
+            if n >= max(2, 0.5 * min(distinct, set_size[si])) or (distinct <= 2 and n >= distinct): target = si
+        new_set = target is None
+        if new_set:
+            sets.append([f'tcg{gid}', gname, 'TCGplayer extras', (g.get('publishedOn') or '2000-01-01')[:10], '', '', '', classify(gname), 'en'])
+            target = len(sets) - 1; stats['tcg_new_sets'] += 1
         else:
-            new_set = False; stats['tcg_matched_groups'] += 1
-        sid = sets[target][0]
-        for pid, name, num, rar, ctype, full in items:
+            stats['tcg_matched_groups'] += 1
+        for it in items:
+            pid, nk = it['pid'], numkey(it['num'])
             pr = list(dict.fromkeys(subs.get(pid, [])))
-            nk = numkey(num)
-            mine = [] if new_set else in_set.get(target, {}).get(nk, [])
-            if len(mine) > 1: mine = [ci for ci in mine if clean(cards[ci][2]) == clean(name)] or mine[:1]
-            if mine:
-                c = cards[mine[0]]
-                while len(c) < 13: c.append('' if len(c) not in (6, 7, 8) else [])
-                c[11] = pid; c[12] = market.get(pid, {})
-                if mine[0] in guessed and pr: c[7] = pr; guessed.discard(mine[0]); stats['tcg_printings_fixed'] += 1
-                stats['tcg_cards_linked'] += 1
-                continue
-            row = [target, str(pid) if new_set else num, name, full if new_set else num, rar, 'T' if re.search(r'trainer|supporter|item|stadium|tool', ctype, re.I) else ('E' if ctype.strip().lower() == 'energy' else 'P'),
-                   species_in(name, sp_list), pr or ['normal'], [], 'g', '', pid, market.get(pid, {})]
+            lab = [label_key(l) for l in it['labels']]
+            if not new_set:
+                mine = in_set.get(target, {}).get(nk, [])
+                if len(mine) > 1: mine = [ci for ci in mine if match_name(cards[ci][2]) == match_name(it['name'])] or mine[:1]
+                if mine:
+                    c = cards[mine[0]]
+                    if not lab:
+                        put(c, 11, pid); put(c, 12, market.get(pid, {}))
+                        if mine[0] in guessed and pr: c[7] = pr; guessed.discard(mine[0]); stats['tcg_printings_fixed'] += 1
+                    else:                                  # e.g. (Cosmos Holo), (Prerelease): another printing of this card
+                        for k, core in lab:
+                            if core and k not in c[7]: c[7].append(k)
+                            elif not core:
+                                ex = c[8] if len(c) > 8 else []; put(c, 8, ex + [k] if k not in ex else ex)
+                            pm = market.get(pid, {})
+                            if pm: put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **{k: min(pm.values())}))
+                        stats['tcg_printings_added'] += 1
+                    stats['tcg_cards_linked'] += 1
+                    continue
+            # a card this set didn't have, or a card in a TCGplayer-only group
+            core = [k for k, isc in lab if isc] or pr or ['normal']
+            extra_lab = [l for (k, isc), l in zip(lab, it['labels']) if not isc]
+            name = it['name'] + (f" ({', '.join(extra_lab)})" if new_set and extra_lab else '')
+            ctype = it['ctype']
+            row = [target, str(pid) if new_set else it['num'], name, it['full'] if new_set else it['num'], it['rar'],
+                   'T' if re.search(r'trainer|supporter|item|stadium|tool', ctype, re.I) else ('E' if ctype.strip().lower() == 'energy' else 'P'),
+                   species_in(it['name'], sp_list), list(dict.fromkeys(core)), [] if new_set else [k for k, isc in lab if not isc], 'g', '', pid, market.get(pid, {})]
             cards.append(row); in_set.setdefault(target, {}).setdefault(nk, []).append(len(cards) - 1)
             stats['tcg_cards_added'] += 1
 
@@ -368,6 +507,10 @@ species = {}
 for r in csv.DictReader(open(os.path.join(PA, 'data/v2/csv/pokemon_species_names.csv'), encoding='utf-8')):
     if r['local_language_id'] == '9': species[int(r['pokemon_species_id'])] = r['name']
 dex = [species[i] for i in sorted(species)]
+species_ja = {}
+for r in csv.DictReader(open(os.path.join(PA, 'data/v2/csv/pokemon_species_names.csv'), encoding='utf-8')):
+    if r['local_language_id'] in ('1', '11') and int(r['pokemon_species_id']) in species: species_ja[r['name']] = species[int(r['pokemon_species_id'])]
+add_asia(sets, cards, stats, species_ja, dex)
 
 if TCGCSV:
     add_tcgplayer(sets, cards, guessed, dex, stats)
