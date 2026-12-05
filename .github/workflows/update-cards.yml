@@ -1,0 +1,56 @@
+# Rebuilds cards.json for the Master Sets app once a week (and whenever you press "Run workflow").
+# Sources: pokemontcg.io's open card data, TCGdex's open data, PokeAPI names,
+# TCGplayer's catalog via TCGCSV (tcgcsv.com, read once per run as its guidelines ask),
+# and RotomAmiti's Cameo Pokémon Card Database (falls back to the saved Gen_N.csv files).
+name: Update card data
+
+on:
+  schedule:
+    - cron: '37 21 * * 1'   # Mondays 21:37 UTC (after TCGCSV's daily 20:00 UTC update)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download card sources
+        run: |
+          git clone --depth 1 -q https://github.com/PokemonTCG/pokemon-tcg-data.git /tmp/ptcg
+          git clone --depth 1 -q --filter=blob:none --sparse https://github.com/tcgdex/cards-database.git /tmp/dex
+          git -C /tmp/dex sparse-checkout set data
+          git clone --depth 1 -q --filter=blob:none --sparse https://github.com/PokeAPI/pokeapi.git /tmp/pokeapi
+          git -C /tmp/pokeapi sparse-checkout set --no-cone /data/v2/csv/pokemon_species_names.csv
+
+      - name: Download the cameo sheet (keeps the saved CSVs if it can't)
+        run: |
+          for g in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -sfL "https://docs.google.com/spreadsheets/d/18nIkOgqQrHZTz0TrH_gL1e1nL1RcHiCmPF5finAjToY/gviz/tq?tqx=out:csv&sheet=Gen%20$g" -o /tmp/gen.csv \
+               && head -c 20 /tmp/gen.csv | grep -qi 'ndex'; then
+              mv /tmp/gen.csv "Gen_$g.csv"; echo "Gen $g downloaded"
+            else
+              echo "Gen $g not downloaded (keeping saved copy if any)"
+            fi
+          done
+
+      - name: Build cards.json
+        env:
+          TCGCSV: https://tcgcsv.com/tcgplayer/3
+          CAMEO_DIR: .
+        run: python build_data.py /tmp/ptcg /tmp/dex /tmp/pokeapi cards.json
+
+      - name: Save the new card data
+        run: |
+          git config user.name "card-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cards.json Gen_*.csv
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "Update card data" && git push; fi
