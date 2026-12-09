@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d62b2b">
+<title>Card Price Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --red:#d62b2b;--red-d:#a81d1d;--yellow:#ffcb05;--ink:#1b1d23;--muted:#6a6f7b;
+  --bg:#f4f4f6;--card:#fff;--line:#e3e4e8;--good:#1f8a4c;
+}
+@media (prefers-color-scheme:dark){:root{--ink:#eef0f4;--muted:#9aa0ad;--bg:#14161b;--card:#1e2128;--line:#2e323b}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+header{background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 16px;position:relative;overflow:hidden}
+header h1{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}
+header p{margin:2px 0 0;opacity:.85;font-size:14px}
+header::after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;border:18px solid rgba(255,255,255,.14)}
+main{max-width:560px;margin:0 auto;padding:16px 14px calc(env(safe-area-inset-bottom) + 40px)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:500}
+.btn{appearance:none;border:0;border-radius:12px;min-height:48px;padding:0 18px;font:inherit;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--red);color:#fff;width:100%;font-size:17px}
+.btn.primary:active{background:var(--red-d)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.row{display:flex;gap:8px}
+input[type=text],input[type=password],select{font:inherit;font-size:16px;width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input:focus,select:focus,.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--yellow);outline-offset:1px}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+#preview{display:none;margin-top:12px;max-height:220px;width:auto;max-width:100%;border-radius:10px}
+.status{font-size:14px;color:var(--muted);margin-top:10px;min-height:1.2em}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--yellow);transition:width .2s}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.res{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.res img{width:100%;aspect-ratio:63/88;object-fit:contain;border-radius:6px;background:var(--line)}
+.res b{display:block;font-size:14px;margin-top:6px;line-height:1.2}
+.res span{display:block;font-size:12px;color:var(--muted)}
+.res em{font-style:normal;font-size:13px;font-weight:500;color:var(--good)}
+.detail-top{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:start}
+.detail-top img{width:100%;border-radius:8px}
+.detail-top h3{margin:0;font-size:20px;line-height:1.15}
+.meta{font-size:14px;color:var(--muted);margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;min-height:40px;padding:0 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.value{margin:16px 0 4px;padding:16px;border-radius:14px;background:var(--yellow);color:#1b1d23}
+.value small{display:block;font-size:13px;opacity:.75}
+.value strong{display:block;font-size:clamp(34px,10vw,46px);line-height:1.05;font-weight:700;white-space:nowrap}
+.kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;text-align:center}
+.kv div{background:var(--bg);border-radius:10px;padding:8px 4px}
+.kv span{display:block;font-size:12px;color:var(--muted)}
+.kv b{font-size:15px;white-space:nowrap}
+.links{display:grid;gap:8px;margin-top:12px}
+.links a{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px}
+.links a::after{content:"↗";color:var(--muted)}
+.sec{margin-top:18px}
+details summary{cursor:pointer;font-size:14px;color:var(--muted);min-height:32px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Card Price Check</h1>
+  <p>Snap a Pokémon card, pick the version, see what it's worth.</p>
+</header>
+<main>
+
+  <section class="panel">
+    <h2>1 · Scan or search</h2>
+    <label class="btn primary" for="photo">📷 Take photo of card</label>
+    <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    <img id="preview" alt="Your card photo">
+    <div class="bar" id="bar"><i></i></div>
+    <div class="status" id="status"></div>
+    <form id="searchForm" class="row" style="margin-top:12px">
+      <input id="q" type="text" placeholder="Name and/or number, e.g. Charizard 4/102" autocomplete="off" enterkeyhint="search">
+      <button class="btn ghost" type="submit">Search</button>
+    </form>
+    <p class="hint">Tip: fill the frame with the card, avoid glare. If the scan misses, type the name or the number from the bottom corner.</p>
+  </section>
+
+  <section class="panel hidden" id="resultsPanel">
+    <h2 id="resultsTitle">Pick your card</h2>
+    <div class="grid" id="results"></div>
+  </section>
+
+  <section class="panel hidden" id="detailPanel">
+    <div class="detail-top">
+      <img id="dImg" alt="">
+      <div>
+        <h3 id="dName"></h3>
+        <div class="meta" id="dMeta"></div>
+        <div class="meta" id="dUpdated"></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Version</h2>
+      <div class="chips" id="variants"></div>
+    </div>
+
+    <div class="sec">
+      <h2>Condition</h2>
+      <div class="chips" id="conditions"></div>
+    </div>
+
+    <div class="value">
+      <small id="vLabel">Estimated value</small>
+      <strong id="vPrice">—</strong>
+      <small id="vNote"></small>
+    </div>
+
+    <div class="kv" id="kv"></div>
+    <p class="hint" id="cmLine"></p>
+
+    <div class="sec">
+      <h2>Graded (PSA)</h2>
+      <select id="grade">
+        <option value="">Raw (ungraded)</option>
+        <option>10</option><option>9</option><option>8</option><option>7</option>
+        <option>6</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option>
+      </select>
+      <p class="hint">Graded prices aren't in this version yet. The links below open real sold listings for the grade you pick.</p>
+      <div class="links" id="links"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <details>
+      <summary>Settings</summary>
+      <p class="hint">Works without a key. A free key from pokemontcg.io raises the daily limit.</p>
+      <div class="row" style="margin-top:8px">
+        <input id="apiKey" type="password" placeholder="pokemontcg.io API key (optional)" autocomplete="off">
+        <button class="btn ghost" id="saveKey" type="button">Save</button>
+      </div>
+      <h2 style="margin-top:16px">Condition discounts (% of Near Mint)</h2>
+      <div class="grid" id="condEdit" style="grid-template-columns:repeat(5,minmax(0,1fr))"></div>
+      <p class="hint">TCGplayer's market price is for Near Mint. Other conditions are estimated with these percentages, so change them if you like.</p>
+    </details>
+  </section>
+
+</main>
+
+<script>
+{
+const API = 'https://api.pokemontcg.io/v2/cards';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('pc_'+k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('pc_'+k, JSON.stringify(v)); }catch(e){} }
+};
+
+const VARIANT_LABELS = {
+  normal:'Normal', holofoil:'Holofoil', reverseHolofoil:'Reverse Holo',
+  '1stEditionHolofoil':'1st Ed. Holo', '1stEditionNormal':'1st Ed. Normal',
+  unlimitedHolofoil:'Unlimited Holo', unlimited:'Unlimited', '1stEdition':'1st Edition'
+};
+const CONDS = [
+  {k:'NM', label:'Near Mint'}, {k:'LP', label:'Lightly Played'}, {k:'MP', label:'Mod. Played'},
+  {k:'HP', label:'Heavily Played'}, {k:'DMG', label:'Damaged'}
+];
+const condPct = Object.assign({NM:100, LP:85, MP:70, HP:50, DMG:35}, store.get('condPct', {}));
+
+let state = { card:null, variant:null, cond: store.get('cond','NM') };
+let ocrWorker = null;
+
+const money = (n, cur='USD') => n == null || isNaN(n) ? '—' :
+  new Intl.NumberFormat('en-US', {style:'currency', currency:cur, minimumFractionDigits:2}).format(n);
+
+function setStatus(msg){ $('status').textContent = msg || ''; }
+function setBar(p){ const b=$('bar'); if(p==null){ b.style.display='none'; return; } b.style.display='block'; b.firstElementChild.style.width = Math.round(p*100)+'%'; }
+
+/* ---------- API ---------- */
+async function api(q, pageSize=30){
+  const url = `${API}?q=${encodeURIComponent(q)}&pageSize=${pageSize}&orderBy=-set.releaseDate`;
+  const headers = {};
+  const key = store.get('apiKey','');
+  if(key) headers['X-Api-Key'] = key;
+  const r = await fetch(url, {headers});
+  if(r.status === 429) throw new Error('Too many lookups right now. Wait a minute, or add a free API key in Settings.');
+  if(!r.ok) throw new Error('Price lookup failed ('+r.status+').');
+  return (await r.json()).data || [];
+}
+
+function cleanName(s){ return s.replace(/["\\:()\[\]{}^~!]/g,' ').replace(/\s+/g,' ').trim(); }
+
+function buildQuery(name, num, total){
+  const parts = [];
+  name = cleanName(name || '');
+  if(name){
+    parts.push(name.includes(' ') ? `name:"${name}*"` : `name:${name}*`);
+  }
+  if(num){ parts.push(`number:${num.replace(/^0+(?=\d)/,'')}`); }
+  if(total && /^\d+$/.test(total)){ parts.push(`set.printedTotal:${parseInt(total,10)}`); }
+  return parts.join(' ');
+}
+
+function parseInput(text){
+  const m = text.match(/([A-Za-z]{0,4}\d{1,4}[a-z]?)\s*\/\s*([A-Za-z]{0,4}\d{1,4})/);
+  let num = null, total = null, name = text;
+  if(m){ num = m[1]; total = m[2]; name = text.replace(m[0],' '); }
+  else {
+    const lone = text.match(/(^|\s)#?(\d{1,3})(\s|$)/);
+    if(lone){ num = lone[2]; name = text.replace(lone[0],' '); }
+  }
+  return {name: name.trim(), num, total};
+}
+
+async function search(text){
+  const {name, num, total} = parseInput(text);
+  if(!name && !num){ setStatus('Type a card name or number.'); return; }
+  setStatus('Looking up cards…');
+  try{
+    let cards = await api(buildQuery(name, num, total));
+    if(!cards.length && total){ cards = await api(buildQuery(name, num, null)); }
+    if(!cards.length && name && num){ cards = await api(buildQuery(name, null, null)); }
+    showResults(cards, name);
+  }catch(e){ setStatus(e.message); }
+}
+
+/* ---------- Results ---------- */
+function headlinePrice(card){
+  const p = card.tcgplayer?.prices; if(!p) return null;
+  for(const k of ['holofoil','normal','reverseHolofoil','1stEditionHolofoil','unlimitedHolofoil','1stEditionNormal']){
+    if(p[k]?.market) return p[k].market;
+  }
+  const any = Object.values(p).find(v => v?.market); return any ? any.market : null;
+}
+
+let lastCards = [];
+function showResults(cards, nameHint){
+  lastCards = cards;
+  $('detailPanel').classList.add('hidden');
+  const panel = $('resultsPanel'); panel.classList.remove('hidden');
+  if(!cards.length){
+    $('resultsTitle').textContent = 'No matches';
+    $('results').innerHTML = '<p class="hint">Try just the name, or just the number like 25/102.</p>';
+    setStatus(''); return;
+  }
+  if(nameHint){
+    const h = nameHint.toLowerCase();
+    cards.sort((a,b) => (b.name.toLowerCase().includes(h)) - (a.name.toLowerCase().includes(h)));
+  }
+  if(cards.length === 1){ setStatus(''); openCard(cards[0]); return; }
+  $('resultsTitle').textContent = `Pick your card (${cards.length})`;
+  $('results').innerHTML = cards.map((c,i) => `
+    <button class="res" data-i="${i}" type="button">
+      <img loading="lazy" src="${esc(c.images?.small)}" alt="">
+      <b>${esc(c.name)}</b>
+      <span>${esc(c.set?.name)} · ${esc(c.number)}/${esc(c.set?.printedTotal)}</span>
+      <em>${headlinePrice(c) != null ? esc(money(headlinePrice(c))) : 'No price'}</em>
+    </button>`).join('');
+  setStatus('');
+  panel.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+$('results').addEventListener('click', e => {
+  const b = e.target.closest('.res'); if(!b) return;
+  openCard(lastCards[+b.dataset.i]);
+});
+
+/* ---------- Detail ---------- */
+function openCard(card){
+  state.card = card;
+  const prices = card.tcgplayer?.prices || {};
+  const keys = Object.keys(prices);
+  const pref = store.get('variant', null);
+  state.variant = keys.includes(state.variant) ? state.variant : (keys.includes(pref) ? pref : (keys.find(k => prices[k]?.market) || keys[0] || null));
+
+  $('dImg').src = card.images?.small || '';
+  $('dImg').alt = card.name;
+  $('dName').textContent = card.name;
+  $('dMeta').textContent = `${card.set?.name || ''} · #${card.number}/${card.set?.printedTotal ?? '?'}${card.rarity ? ' · ' + card.rarity : ''}`;
+  $('dUpdated').textContent = card.tcgplayer?.updatedAt ? `Prices updated ${card.tcgplayer.updatedAt}` : '';
+
+  $('variants').innerHTML = keys.length
+    ? keys.map(k => `<button class="chip" type="button" data-v="${esc(k)}" aria-pressed="${k===state.variant}">${esc(VARIANT_LABELS[k] || k)}</button>`).join('')
+    : '<p class="hint" style="margin:0">TCGplayer has no price for this card.</p>';
+
+  renderConds();
+  renderPrice();
+  $('resultsPanel').classList.add('hidden');
+  $('detailPanel').classList.remove('hidden');
+  $('detailPanel').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function renderConds(){
+  $('conditions').innerHTML = CONDS.map(c =>
+    `<button class="chip" type="button" data-c="${c.k}" aria-pressed="${c.k===state.cond}" title="${c.label}">${c.k}</button>`).join('');
+}
+
+function renderPrice(){
+  const card = state.card; if(!card) return;
+  const p = card.tcgplayer?.prices?.[state.variant];
+  const base = p ? (p.market ?? p.mid ?? null) : null;
+  const pct = condPct[state.cond] ?? 100;
+  const cLabel = CONDS.find(c => c.k===state.cond).label;
+  $('vLabel').textContent = `${VARIANT_LABELS[state.variant] || state.variant || ''} · ${cLabel}`;
+  $('vPrice').textContent = base != null ? money(base * pct / 100) : '—';
+  $('vNote').textContent = base == null ? 'No TCGplayer price for this version.'
+    : state.cond === 'NM' ? `TCGplayer ${p.market != null ? 'market' : 'mid'} price`
+    : `${pct}% of Near Mint (${money(base)})`;
+
+  $('kv').innerHTML = p ? [['Low',p.low],['Mid',p.mid],['High',p.high],['Market',p.market]]
+    .map(([k,v]) => `<div><span>${k}</span><b>${esc(money(v))}</b></div>`).join('') : '';
+
+  const cm = card.cardmarket?.prices;
+  if(cm){
+    const rev = state.variant === 'reverseHolofoil';
+    const trend = rev ? cm.reverseHoloTrend : cm.trendPrice;
+    const avg30 = rev ? cm.reverseHoloAvg30 : cm.avg30;
+    $('cmLine').textContent = trend ? `Cardmarket (Europe), NM: trend ${money(trend,'EUR')}${avg30 ? ' · 30-day avg ' + money(avg30,'EUR') : ''}` : '';
+  } else $('cmLine').textContent = '';
+
+  renderLinks();
+}
+
+function renderLinks(){
+  const c = state.card; if(!c) return;
+  const g = $('grade').value;
+  const vTxt = state.variant === 'reverseHolofoil' ? ' reverse holo' : state.variant?.startsWith('1stEdition') ? ' 1st edition' : '';
+  const base = `${c.name} ${c.number}/${c.set?.printedTotal ?? ''} ${c.set?.name || ''}${vTxt}`;
+  const q = g ? `${base} PSA ${g}` : base;
+  const ebay = `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q)}&LH_Sold=1&LH_Complete=1&_sacat=183454`;
+  const pc = `https://www.pricecharting.com/search-products?type=prices&q=${encodeURIComponent(`${c.name} ${c.set?.name || ''} ${c.number}`)}`;
+  const links = [];
+  if(c.tcgplayer?.url) links.push([`TCGplayer listings`, c.tcgplayer.url]);
+  links.push([g ? `eBay sold: PSA ${g}` : 'eBay sold listings', ebay]);
+  links.push([g ? `PriceCharting (graded prices)` : 'PriceCharting', pc]);
+  $('links').innerHTML = links.filter(([,u]) => /^https:\/\//.test(u))
+    .map(([t,u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('');
+}
+
+$('variants').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if(!b) return;
+  state.variant = b.dataset.v; store.set('variant', state.variant);
+  for(const x of $('variants').children) x.setAttribute('aria-pressed', x === b);
+  renderPrice();
+});
+$('conditions').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if(!b) return;
+  state.cond = b.dataset.c; store.set('cond', state.cond);
+  renderConds(); renderPrice();
+});
+$('grade').addEventListener('change', renderLinks);
+
+/* ---------- Photo + OCR ---------- */
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load the scanner.')); document.head.appendChild(s); });
+}
+
+async function getWorker(){
+  if(ocrWorker) return ocrWorker;
+  if(!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  setStatus('Loading scanner (first time only)…');
+  ocrWorker = await Tesseract.createWorker('eng', 1, {
+    logger: m => { if(m.status === 'recognizing text') setBar(m.progress); }
+  });
+  return ocrWorker;
+}
+
+function toCanvas(img, sx, sy, sw, sh, scale){
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw*scale); c.height = Math.round(sh*scale);
+  const ctx = c.getContext('2d');
+  ctx.filter = 'grayscale(1) contrast(1.4)';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+const STOP = new Set(['basic','stage','evolves','from','pokemon','pokémon','ability','weakness','resistance','retreat','illus','trainer','energy','item','supporter','stadium','tool','the','and','your','this','that','attack','damage','card','opponent','active','bench','each','more','put','for','its','into','hit','coin','flip','heads','tails','discard','deck','hand','turn','during','once','may','rule','prize','cards','when','gets','knocked','out','nintendo','creatures','game','freak','ex','gx','vmax','vstar','tera']);
+
+function guessNames(text){
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const words = [];
+  for(const l of lines.slice(0, 6)){
+    for(const w of l.split(/[^A-Za-zÀ-ÿ'.-]+/)){
+      const lw = w.toLowerCase().replace(/[.'-]+$/,'');
+      if(lw.length >= 4 && !STOP.has(lw) && /^[A-Z]/.test(w)) words.push(w.replace(/[.'-]+$/,''));
+    }
+  }
+  return [...new Set(words)].slice(0, 4);
+}
+
+function findNumber(text){
+  const t = text.replace(/[Oo](?=\d)/g,'0').replace(/(?<=\d)[Oo]/g,'0').replace(/[Il|](?=\d{1,2}\s*\/)/g,'1');
+  const m = t.match(/([A-Z]{0,3}\d{1,3})\s*[\/\\]\s*([A-Z]{0,3}\d{2,3})/);
+  return m ? {num:m[1], total:m[2]} : null;
+}
+
+$('photo').addEventListener('change', async e => {
+  const file = e.target.files?.[0]; if(!file) return;
+  e.target.value = '';
+  const url = URL.createObjectURL(file);
+  const prev = $('preview'); prev.src = url; prev.style.display = 'block';
+  try{
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const s = Math.min(1, 1600 / Math.max(W, H));
+    const worker = await getWorker();
+
+    setStatus('Reading card name…'); setBar(0);
+    const top = toCanvas(img, 0, 0, W, H*0.22, Math.min(2, s*1.6));
+    const topText = (await worker.recognize(top)).data.text;
+
+    setStatus('Reading card number…'); setBar(0);
+    const bottom = toCanvas(img, 0, H*0.82, W, H*0.18, Math.min(3, s*2.5));
+    const botText = (await worker.recognize(bottom)).data.text;
+    setBar(null);
+
+    let numInfo = findNumber(botText);
+    let names = guessNames(topText);
+    if(!numInfo || !names.length){
+      setStatus('Taking a closer look…');
+      const full = (await worker.recognize(toCanvas(img, 0, 0, W, H, s))).data.text;
+      numInfo = numInfo || findNumber(full);
+      if(!names.length) names = guessNames(full);
+    }
+
+    const guess = [names[0] || '', numInfo ? `${numInfo.num}/${numInfo.total}` : ''].join(' ').trim();
+    $('q').value = guess;
+    if(!guess){ setStatus("Couldn't read the card. Type the name or number below."); return; }
+
+    setStatus(`Read: ${guess}. Looking up…`);
+    let cards = [];
+    if(numInfo){
+      cards = await api(buildQuery('', numInfo.num, numInfo.total));
+      if(names.length && cards.length > 1){
+        const hits = cards.filter(c => names.some(n => c.name.toLowerCase().includes(n.toLowerCase())));
+        if(hits.length) cards = hits;
+      }
+    }
+    if(!cards.length && names.length){
+      for(const n of names){ cards = await api(buildQuery(n, numInfo?.num, null)); if(cards.length) break; }
+      if(!cards.length) cards = await api(buildQuery(names[0], null, null));
+    }
+    showResults(cards, names[0]);
+  }catch(err){
+    setBar(null);
+    setStatus((err && err.message) ? err.message : 'Scan failed. Try typing the name instead.');
+  }
+});
+
+$('searchForm').addEventListener('submit', e => { e.preventDefault(); $('q').blur(); search($('q').value); });
+
+/* ---------- Settings ---------- */
+$('apiKey').value = store.get('apiKey','');
+$('saveKey').addEventListener('click', () => { store.set('apiKey', $('apiKey').value.trim()); $('saveKey').textContent = 'Saved'; setTimeout(() => $('saveKey').textContent = 'Save', 1500); });
+
+$('condEdit').innerHTML = CONDS.map(c => `
+  <label style="font-size:13px;color:var(--muted)">${c.k}
+    <input type="text" inputmode="numeric" data-k="${c.k}" value="${condPct[c.k]}" style="padding:0 8px;text-align:center">
+  </label>`).join('');
+$('condEdit').addEventListener('input', e => {
+  const k = e.target.dataset.k; if(!k) return;
+  const v = parseInt(e.target.value, 10);
+  if(!isNaN(v) && v >= 0 && v <= 100){ condPct[k] = v; store.set('condPct', condPct); renderPrice(); }
+});
+}
+</script>
+</body>
+</html>
