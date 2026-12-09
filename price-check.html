@@ -444,6 +444,43 @@ function nameScore(cardName, guess){
   return 1 - lev(base, g) / Math.max(base.length, g.length);
 }
 
+/* Every Pokémon species name, from PokéAPI, cached on the phone */
+async function speciesList(){
+  const cached = store.get('species', null);
+  if(cached && cached.length > 1000) return cached;
+  try{
+    const r = await fetch('https://pokeapi.co/api/v2/pokemon-species?limit=2000');
+    const names = (await r.json()).results.map(x => x.name);
+    store.set('species', names); return names;
+  }catch(e){ return cached || []; }
+}
+/* How well does `name` appear anywhere inside OCR `text`? (edit distance, free start/end) */
+function fit(name, text){
+  const m = name.length, n = text.length; if(!m || !n) return 0;
+  let prev = new Array(n+1).fill(0), cur = new Array(n+1);
+  for(let i=1;i<=m;i++){
+    cur[0] = i;
+    for(let j=1;j<=n;j++) cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (name[i-1]===text[j-1]?0:1));
+    [prev, cur] = [cur, prev];
+  }
+  return 1 - Math.min(...prev) / m;
+}
+function bestSpecies(species, texts){
+  const T = texts.map(t => t.toLowerCase().replace(/[^a-z]/g,'')).filter(t => t.length >= 3);
+  let best = null;
+  for(const sp of species){
+    const key = sp.replace(/[^a-z]/g,''); if(key.length < 3) continue;
+    let sc = 0; for(const t of T) sc = Math.max(sc, fit(key, t));
+    const need = key.length <= 4 ? 1 : key.length <= 6 ? 0.8 : 0.7;
+    const hits = sc * key.length;            // letters matched: longer real matches win
+    if(sc >= need && (!best || hits > best.hits || (hits === best.hits && sc > best.sc))) best = {sp, key, sc, hits};
+  }
+  return best;
+}
+function searchToken(sp){   // "mr-mime" → "mime", "growlithe" → "growlithe"
+  return sp.split('-').sort((a,b) => b.length - a.length)[0];
+}
+
 const NAME_STOP = /^(basic|stage\d?|stage|evolves|from|hp|pok[eé]mon|trainer|item|supporter|stadium|tool|energy|ex|gx|v|vmax|vstar|tera|lv|put|this|card)$/i;
 function cleanOcrName(t){
   const words = t.replace(/[^A-Za-zÀ-ÿ'. -]/g,' ').split(/\s+/).filter(w => w.length >= 3 && !NAME_STOP.test(w));
@@ -464,20 +501,26 @@ async function scanCard(card){   // card = canvas of just the card, upright
 
   setStatus('Reading the name…'); setBar(0);
   let best = {text:'', conf:-1};
-  for(const [fx, fy, fw, fh] of [[0.04, 0.025, 0.72, 0.075], [0.18, 0.02, 0.6, 0.09], [0.04, 0.05, 0.72, 0.08]]){
+  const nameTexts = [];
+  const speciesP = speciesList();
+  for(const [fx, fy, fw, fh] of [[0.02, 0.025, 0.76, 0.075], [0.02, 0.015, 0.8, 0.1], [0.12, 0.02, 0.66, 0.09], [0.02, 0.05, 0.76, 0.08]]){
     const r = await read(worker, prep(card, fx, fy, fw, fh, 90), {tessedit_pageseg_mode:'7'});
     const n = cleanOcrName(r.text);
     dbg.push(`name try: "${r.text}" (${Math.round(r.conf)}%)`);
+    nameTexts.push(r.text);
     if(n && r.conf > best.conf) best = {text:n, conf:r.conf};
-    if(best.conf > 80) break;
+    if(best.conf > 85) break;
   }
-  const name = best.text;
+  const sp = bestSpecies(await speciesP, nameTexts);
+  if(sp) dbg.push(`matched Pokémon: ${sp.sp} (${Math.round(sp.sc*100)}%)`);
+  const name = sp ? sp.sp.replace(/-/g,' ').replace(/\b\w/g, c => c.toUpperCase()) : best.text;
+  const token = sp ? searchToken(sp.sp) : null;
 
   setStatus('Reading the number…'); setBar(0);
   let numInfo = null;
   const numOpts = {tessedit_pageseg_mode:'11', tessedit_char_whitelist:'0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZ'};
-  for(const [fx, fy, fw, fh] of [[0, 0.88, 0.5, 0.1], [0.5, 0.88, 0.5, 0.1], [0, 0.84, 1, 0.15]]){
-    const r = await read(worker, prep(card, fx, fy, fw, fh, 70), numOpts);
+  for(const [fx, fy, fw, fh, ps] of [[0, 0.9, 0.45, 0.08, '11'], [0.55, 0.9, 0.45, 0.08, '11'], [0, 0.875, 0.5, 0.11, '6'], [0.5, 0.875, 0.5, 0.11, '6']]){
+    const r = await read(worker, prep(card, fx, fy, fw, fh, 140), Object.assign({}, numOpts, {tessedit_pageseg_mode: ps}));
     dbg.push(`number try: "${r.text.replace(/\n/g,' ')}"`);
     numInfo = findNumber(r.text);
     if(numInfo) break;
@@ -495,7 +538,18 @@ async function scanCard(card){   // card = canvas of just the card, upright
     cards = await api(buildQuery('', numInfo.num, numInfo.total), 60);
     if(!cards.length && numInfo.total) cards = await api(buildQuery('', numInfo.num, null), 100);
   }
-  if(name){
+  if(token){
+    const tq = token.replace(/[^a-z]/g,'');
+    if(cards.length){
+      const hits = cards.filter(c => c.name.toLowerCase().replace(/[^a-z]/g,'').includes(tq));
+      if(hits.length) cards = hits;
+    } else {
+      const numQ = numInfo ? ` number:${numInfo.num.replace(/^0+(?=\d)/,'')}` : '';
+      if(numQ){ try{ cards = await api(`name:*${tq}*` + numQ, 60); }catch(e){} }
+      if(!cards.length){ try{ cards = await api(`name:*${tq}*`, 120); }catch(e){} }
+      if(!cards.length) cards = await api(`name:${tq}*`, 120);
+    }
+  } else if(name){
     if(cards.length){
       const scored = cards.map(c => [nameScore(c.name, name), c]).sort((a,b) => b[0]-a[0]);
       if(scored[0][0] >= 0.6) cards = scored.filter(s => s[0] >= scored[0][0] - 0.15).map(s => s[1]);
@@ -516,7 +570,7 @@ let stream = null;
 async function openCam(){
   if(!navigator.mediaDevices?.getUserMedia){ $('photo').click(); return; }
   try{
-    stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}});
+    stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:3840}, height:{ideal:2160}}});
   }catch(e){
     setStatus('Camera not allowed, so choose a photo instead.'); $('photo').click(); return;
   }
@@ -537,7 +591,7 @@ function grabFrame(){
   const ox = (vr.width - VW*k)/2, oy = (vr.height - VH*k)/2;
   const sx = (fr.left - vr.left - ox)/k, sy = (fr.top - vr.top - oy)/k, sw = fr.width/k, sh = fr.height/k;
   const c = document.createElement('canvas');
-  c.width = 630; c.height = 880;
+  c.width = Math.max(630, Math.round(sw)); c.height = Math.round(c.width * 88/63);
   c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c;
 }
@@ -560,8 +614,8 @@ $('photo').addEventListener('change', async e => {
     });
     const W = bmp.width, H = bmp.height, R = 63/88;
     let cw = W, ch = W / R; if(ch > H){ ch = H; cw = H * R; }
-    const c = document.createElement('canvas'); c.width = 630; c.height = 880;
-    c.getContext('2d').drawImage(bmp, (W-cw)/2, (H-ch)/2, cw, ch, 0, 0, 630, 880);
+    const c = document.createElement('canvas'); c.width = Math.round(cw); c.height = Math.round(ch);
+    c.getContext('2d').drawImage(bmp, (W-cw)/2, (H-ch)/2, cw, ch, 0, 0, c.width, c.height);
     await scanCard(c);
   }catch(err){ setBar(null); setStatus(err?.message || 'Scan failed. Try typing the name instead.'); }
 });
