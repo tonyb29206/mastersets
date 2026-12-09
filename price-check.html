@@ -259,7 +259,7 @@ function headlinePrice(card){
 }
 
 let lastCards = [];
-function showResults(cards, nameHint){
+function showResults(cards, nameHint, title){
   lastCards = cards;
   $('detailPanel').classList.add('hidden');
   const panel = $('resultsPanel'); panel.classList.remove('hidden');
@@ -273,7 +273,7 @@ function showResults(cards, nameHint){
     cards.sort((a,b) => (b.name.toLowerCase().includes(h)) - (a.name.toLowerCase().includes(h)));
   }
   if(cards.length === 1){ setStatus(''); openCard(cards[0]); return; }
-  $('resultsTitle').textContent = `Pick your card (${cards.length})`;
+  $('resultsTitle').textContent = `${title || 'Pick your card'} (${cards.length})`;
   $('results').innerHTML = cards.map((c,i) => `
     <button class="res" data-i="${i}" type="button">
       <img loading="lazy" src="${esc(c.images?.small)}" alt="">
@@ -519,9 +519,12 @@ async function scanCard(card){   // card = canvas of just the card, upright
   setStatus('Reading the number…'); setBar(0);
   let numInfo = null;
   const numOpts = {tessedit_pageseg_mode:'11', tessedit_char_whitelist:'0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZ'};
-  for(const [fx, fy, fw, fh, ps] of [[0, 0.9, 0.45, 0.08, '11'], [0.55, 0.9, 0.45, 0.08, '11'], [0, 0.875, 0.5, 0.11, '6'], [0.5, 0.875, 0.5, 0.11, '6']]){
+  const numTexts = [];
+  for(const [fx, fy, fw, fh, ps] of [[0, 0.9, 0.45, 0.08, '11'], [0.55, 0.9, 0.45, 0.08, '11'], [0, 0.875, 0.5, 0.11, '6'], [0.5, 0.875, 0.5, 0.11, '6'],
+                                      [0.5, 0.80, 0.5, 0.09, '11'], [0, 0.80, 0.5, 0.09, '11'], [0.6, 0.93, 0.4, 0.07, '7'], [0, 0.93, 0.4, 0.07, '7']]){
     const r = await read(worker, prep(card, fx, fy, fw, fh, 140), Object.assign({}, numOpts, {tessedit_pageseg_mode: ps}));
     dbg.push(`number try: "${r.text.replace(/\n/g,' ')}"`);
+    numTexts.push(r.text);
     numInfo = findNumber(r.text);
     if(numInfo) break;
   }
@@ -562,7 +565,25 @@ async function scanCard(card){   // card = canvas of just the card, upright
       }
     }
   }
-  showResults(cards, '');
+  /* Rank candidates: their number/total showing up anywhere in what we read is strong evidence;
+     the copyright year (© 2003 …) matching the set's release year is decent evidence. */
+  const soup = ' ' + numTexts.join(' ').toUpperCase().replace(/(?<=\d)O|O(?=\d)/g,'0').replace(/[^0-9A-Z]+/g,' ') + ' ';
+  const yr = (soup.match(/(?:19|20)\d\d/g) || []).map(Number).find(y => y >= 1995 && y <= new Date().getFullYear() + 1);
+  if(yr) dbg.push(`copyright year: ${yr}`);
+  const has = t => t && new RegExp('(^|[^0-9])0*' + String(t).replace(/^0+(?=\d)/,'') + '([^0-9]|$)').test(soup);
+  const score = c => {
+    let sc = 0;
+    if(has(c.number)) sc += 6;
+    if(has(c.set?.printedTotal)) sc += 4;
+    const ry = parseInt((c.set?.releaseDate || '').slice(0,4), 10);
+    if(yr && ry){ if(ry === yr) sc += 3; else if(Math.abs(ry - yr) === 1) sc += 1; }
+    return sc;
+  };
+  const ranked = cards.map((c, i) => ({c, sc: score(c), i})).sort((a,b) => b.sc - a.sc || a.i - b.i);
+  cards = ranked.map(x => x.c);
+  $('dbgText').textContent += '\n' + dbg.slice(-1).filter(l => l.startsWith('copyright')).join('');
+  if(ranked.length > 1 && ranked[0].sc >= 10 && ranked[1].sc < 10) cards = [ranked[0].c];   // number + total both seen → confident
+  showResults(cards, '', ranked[0]?.sc >= 3 ? 'Best matches first' : null);
 }
 
 /* Live camera with a card-shaped guide */
