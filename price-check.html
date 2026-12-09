@@ -32,7 +32,19 @@ h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:500}
 input[type=text],input[type=password],select{font:inherit;font-size:16px;width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 input:focus,select:focus,.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--yellow);outline-offset:1px}
 .hint{font-size:13px;color:var(--muted);margin:8px 0 0}
-#preview{display:none;margin-top:12px;max-height:220px;width:auto;max-width:100%;border-radius:10px}
+#preview,#scanView{display:none;margin:12px auto 0;max-height:220px;width:auto;max-width:100%;border-radius:10px}
+.linky{color:var(--red);text-decoration:underline;cursor:pointer}
+.dbg{margin-top:12px}.dbg pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:10px;border-radius:10px;margin:6px 0 0}
+.cam{position:fixed;inset:0;background:#000;z-index:50}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(80vw,calc(64vh*63/88));aspect-ratio:63/88;border:3px solid var(--yellow);border-radius:4.5%/3.2%;box-shadow:0 0 0 100vmax rgba(0,0,0,.5)}
+.z{position:absolute;border:1.5px dashed rgba(255,255,255,.7);border-radius:4px}
+.zn{left:4%;top:2.5%;width:72%;height:7.5%}.zl{left:2%;bottom:2%;width:46%;height:8%}.zr{right:2%;bottom:2%;width:46%;height:8%}
+.camtip{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 14px);margin:0;text-align:center;color:#fff;font-size:15px;padding:0 20px;text-shadow:0 1px 3px #000}
+.camctl{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;justify-content:space-around;align-items:center}
+.camctl .btn{color:#fff;border-color:rgba(255,255,255,.5);width:88px}
+.shutter{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--red);cursor:pointer}
+.shutter:active{transform:scale(.94)}
 .status{font-size:14px;color:var(--muted);margin-top:10px;min-height:1.2em}
 .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px;display:none}
 .bar i{display:block;height:100%;width:0;background:var(--yellow);transition:width .2s}
@@ -66,6 +78,16 @@ details summary{cursor:pointer;font-size:14px;color:var(--muted);min-height:32px
 </style>
 </head>
 <body>
+<div id="cam" class="cam hidden" role="dialog" aria-label="Card scanner">
+  <video id="video" playsinline muted autoplay></video>
+  <div class="frame" id="frame"><i class="z zn"></i><i class="z zl"></i><i class="z zr"></i></div>
+  <p class="camtip">Fit the card's edges to the yellow frame. Tilt slightly to kill glare.</p>
+  <div class="camctl">
+    <button class="btn ghost" id="camClose" type="button">Cancel</button>
+    <button class="shutter" id="shutter" type="button" aria-label="Capture"></button>
+    <span style="width:88px"></span>
+  </div>
+</div>
 <header>
   <h1>Card Price Check</h1>
   <p>Snap a Pokémon card, pick the version, see what it's worth.</p>
@@ -74,16 +96,17 @@ details summary{cursor:pointer;font-size:14px;color:var(--muted);min-height:32px
 
   <section class="panel">
     <h2>1 · Scan or search</h2>
-    <label class="btn primary" for="photo">📷 Take photo of card</label>
-    <input id="photo" type="file" accept="image/*" capture="environment" hidden>
-    <img id="preview" alt="Your card photo">
+    <button class="btn primary" id="scanBtn" type="button">📷 Scan card</button>
+    <p class="hint" style="text-align:center">or <label for="photo" class="linky">choose a photo</label> (crop it close to the card first)</p>
+    <input id="photo" type="file" accept="image/*" hidden>
+    <img id="scanView" alt="What the scanner saw">
     <div class="bar" id="bar"><i></i></div>
     <div class="status" id="status"></div>
     <form id="searchForm" class="row" style="margin-top:12px">
       <input id="q" type="text" placeholder="Name and/or number, e.g. Charizard 4/102" autocomplete="off" enterkeyhint="search">
       <button class="btn ghost" type="submit">Search</button>
     </form>
-    <p class="hint">Tip: fill the frame with the card, avoid glare. If the scan misses, type the name or the number from the bottom corner.</p>
+    <details class="dbg"><summary>What the scanner read</summary><pre id="dbgText">Nothing scanned yet.</pre></details>
   </section>
 
   <section class="panel hidden" id="resultsPanel">
@@ -352,7 +375,7 @@ $('conditions').addEventListener('click', e => {
 });
 $('grade').addEventListener('change', renderLinks);
 
-/* ---------- Photo + OCR ---------- */
+/* ---------- Camera + OCR ---------- */
 function loadScript(src){
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load the scanner.')); document.head.appendChild(s); });
 }
@@ -360,93 +383,187 @@ function loadScript(src){
 async function getWorker(){
   if(ocrWorker) return ocrWorker;
   if(!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-  setStatus('Loading scanner (first time only)…');
+  setStatus('Loading scanner (first time only, ~10 MB)…');
   ocrWorker = await Tesseract.createWorker('eng', 1, {
     logger: m => { if(m.status === 'recognizing text') setBar(m.progress); }
   });
   return ocrWorker;
 }
 
-function toCanvas(img, sx, sy, sw, sh, scale){
+/* Crop a region (fractions of the card) out of the card canvas, scale it up,
+   and turn it into clean black-on-white text with Otsu thresholding. */
+function prep(src, fx, fy, fw, fh, targetH){
+  const sx = src.width*fx, sy = src.height*fy, sw = src.width*fw, sh = src.height*fh;
+  const scale = Math.max(1, Math.min(4, targetH / sh));
   const c = document.createElement('canvas');
   c.width = Math.round(sw*scale); c.height = Math.round(sh*scale);
-  const ctx = c.getContext('2d');
-  ctx.filter = 'grayscale(1) contrast(1.4)';
-  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const ctx = c.getContext('2d', {willReadFrequently:true});
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const im = ctx.getImageData(0, 0, c.width, c.height), d = im.data;
+  const hist = new Array(256).fill(0), g = new Uint8Array(d.length/4);
+  for(let i=0,j=0;i<d.length;i+=4,j++){ const v = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114)|0; g[j]=v; hist[v]++; }
+  let sum=0; for(let t=0;t<256;t++) sum += t*hist[t];
+  let sB=0, wB=0, best=0, thr=128; const total = g.length;
+  for(let t=0;t<256;t++){
+    wB += hist[t]; if(!wB) continue; const wF = total - wB; if(!wF) break;
+    sB += t*hist[t]; const mB = sB/wB, mF = (sum - sB)/wF; const between = wB*wF*(mB-mF)*(mB-mF);
+    if(between > best){ best = between; thr = t; }
+  }
+  let dark = 0; for(const v of g) if(v < thr) dark++;
+  const invert = dark > total/2;           // light text on dark background → flip it
+  for(let i=0,j=0;i<d.length;i+=4,j++){
+    let on = g[j] < thr; if(invert) on = !on;
+    const v = on ? 0 : 255; d[i]=d[i+1]=d[i+2]=v;
+  }
+  ctx.putImageData(im, 0, 0);
   return c;
 }
 
-const STOP = new Set(['basic','stage','evolves','from','pokemon','pokémon','ability','weakness','resistance','retreat','illus','trainer','energy','item','supporter','stadium','tool','the','and','your','this','that','attack','damage','card','opponent','active','bench','each','more','put','for','its','into','hit','coin','flip','heads','tails','discard','deck','hand','turn','during','once','may','rule','prize','cards','when','gets','knocked','out','nintendo','creatures','game','freak','ex','gx','vmax','vstar','tera']);
+async function read(worker, canvas, opts){
+  await worker.setParameters(Object.assign({tessedit_char_whitelist:'', tessedit_pageseg_mode:'6'}, opts));
+  const r = await worker.recognize(canvas);
+  return {text: r.data.text.trim(), conf: r.data.confidence};
+}
 
-function guessNames(text){
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-  const words = [];
-  for(const l of lines.slice(0, 6)){
-    for(const w of l.split(/[^A-Za-zÀ-ÿ'.-]+/)){
-      const lw = w.toLowerCase().replace(/[.'-]+$/,'');
-      if(lw.length >= 4 && !STOP.has(lw) && /^[A-Z]/.test(w)) words.push(w.replace(/[.'-]+$/,''));
+function lev(a, b){
+  a = a.toLowerCase(); b = b.toLowerCase();
+  const m = Array.from({length:b.length+1}, (_, i) => i);
+  for(let i=1;i<=a.length;i++){
+    let prev = m[0]; m[0] = i;
+    for(let j=1;j<=b.length;j++){ const t = m[j]; m[j] = Math.min(m[j]+1, m[j-1]+1, prev + (a[i-1]===b[j-1]?0:1)); prev = t; }
+  }
+  return m[b.length];
+}
+function nameScore(cardName, guess){
+  if(!guess) return 0;
+  const a = cardName.toLowerCase().replace(/[^a-z]/g,''), g = guess.toLowerCase().replace(/[^a-z]/g,'');
+  if(!a || !g) return 0;
+  if(a.includes(g) || g.includes(a)) return 1;
+  const base = a.slice(0, Math.max(g.length, 3));
+  return 1 - lev(base, g) / Math.max(base.length, g.length);
+}
+
+const NAME_STOP = /^(basic|stage\d?|stage|evolves|from|hp|pok[eé]mon|trainer|item|supporter|stadium|tool|energy|ex|gx|v|vmax|vstar|tera|lv|put|this|card)$/i;
+function cleanOcrName(t){
+  const words = t.replace(/[^A-Za-zÀ-ÿ'. -]/g,' ').split(/\s+/).filter(w => w.length >= 3 && !NAME_STOP.test(w));
+  return words.slice(0, 2).join(' ');
+}
+function findNumber(text){
+  const t = text.toUpperCase().replace(/(?<=\d)O|O(?=\d)/g,'0').replace(/[IL|](?=\d{1,2}\s*\/)/g,'1').replace(/\s+/g,' ');
+  const m = t.match(/([A-Z]{0,3}\d{1,3})\s?[\/\\]\s?([A-Z]{0,3}\d{2,3})/);
+  if(m) return {num:m[1], total:m[2]};
+  const promo = t.match(/\b(SWSH|SVP|SM|XY|BW)\s?(\d{2,3})\b/);
+  return promo ? {num: promo[1]+promo[2], total:null} : null;
+}
+
+async function scanCard(card){   // card = canvas of just the card, upright
+  const worker = await getWorker();
+  const dbg = [];
+  $('scanView').src = card.toDataURL('image/jpeg', .8); $('scanView').style.display = 'block';
+
+  setStatus('Reading the name…'); setBar(0);
+  let best = {text:'', conf:-1};
+  for(const [fx, fy, fw, fh] of [[0.04, 0.025, 0.72, 0.075], [0.18, 0.02, 0.6, 0.09], [0.04, 0.05, 0.72, 0.08]]){
+    const r = await read(worker, prep(card, fx, fy, fw, fh, 90), {tessedit_pageseg_mode:'7'});
+    const n = cleanOcrName(r.text);
+    dbg.push(`name try: "${r.text}" (${Math.round(r.conf)}%)`);
+    if(n && r.conf > best.conf) best = {text:n, conf:r.conf};
+    if(best.conf > 80) break;
+  }
+  const name = best.text;
+
+  setStatus('Reading the number…'); setBar(0);
+  let numInfo = null;
+  const numOpts = {tessedit_pageseg_mode:'11', tessedit_char_whitelist:'0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZ'};
+  for(const [fx, fy, fw, fh] of [[0, 0.88, 0.5, 0.1], [0.5, 0.88, 0.5, 0.1], [0, 0.84, 1, 0.15]]){
+    const r = await read(worker, prep(card, fx, fy, fw, fh, 70), numOpts);
+    dbg.push(`number try: "${r.text.replace(/\n/g,' ')}"`);
+    numInfo = findNumber(r.text);
+    if(numInfo) break;
+  }
+  setBar(null);
+
+  const read1 = [name, numInfo ? (numInfo.total ? `${numInfo.num}/${numInfo.total}` : numInfo.num) : ''].join(' ').trim();
+  $('dbgText').textContent = `Name: ${name || '(not found)'}\nNumber: ${numInfo ? read1.replace(name,'').trim() : '(not found)'}\n\n` + dbg.join('\n');
+  $('q').value = read1;
+  if(!read1){ setStatus("Couldn't read this one. Type the name or number below."); return; }
+
+  setStatus(`Read "${read1}". Looking up…`);
+  let cards = [];
+  if(numInfo){
+    cards = await api(buildQuery('', numInfo.num, numInfo.total), 60);
+    if(!cards.length && numInfo.total) cards = await api(buildQuery('', numInfo.num, null), 100);
+  }
+  if(name){
+    if(cards.length){
+      const scored = cards.map(c => [nameScore(c.name, name), c]).sort((a,b) => b[0]-a[0]);
+      if(scored[0][0] >= 0.6) cards = scored.filter(s => s[0] >= scored[0][0] - 0.15).map(s => s[1]);
+    } else {
+      const prefix = name.replace(/[^A-Za-z]/g,'').slice(0, 4);
+      if(prefix.length >= 3){
+        cards = await api(`name:${prefix}*` + (numInfo ? ` number:${numInfo.num.replace(/^0+(?=\d)/,'')}` : ''), 100);
+        if(!cards.length && numInfo) cards = await api(`name:${prefix}*`, 100);
+        cards = cards.map(c => [nameScore(c.name, name), c]).filter(s => s[0] >= 0.5).sort((a,b) => b[0]-a[0]).map(s => s[1]);
+      }
     }
   }
-  return [...new Set(words)].slice(0, 4);
+  showResults(cards, '');
 }
 
-function findNumber(text){
-  const t = text.replace(/[Oo](?=\d)/g,'0').replace(/(?<=\d)[Oo]/g,'0').replace(/[Il|](?=\d{1,2}\s*\/)/g,'1');
-  const m = t.match(/([A-Z]{0,3}\d{1,3})\s*[\/\\]\s*([A-Z]{0,3}\d{2,3})/);
-  return m ? {num:m[1], total:m[2]} : null;
+/* Live camera with a card-shaped guide */
+let stream = null;
+async function openCam(){
+  if(!navigator.mediaDevices?.getUserMedia){ $('photo').click(); return; }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}});
+  }catch(e){
+    setStatus('Camera not allowed, so choose a photo instead.'); $('photo').click(); return;
+  }
+  const v = $('video'); v.srcObject = stream;
+  $('cam').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  await v.play().catch(()=>{});
+  getWorker().catch(()=>{});   // warm up the scanner while you aim
+}
+function closeCam(){
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $('cam').classList.add('hidden'); document.body.style.overflow = '';
+}
+function grabFrame(){
+  const v = $('video'), vr = v.getBoundingClientRect(), fr = $('frame').getBoundingClientRect();
+  const VW = v.videoWidth, VH = v.videoHeight;
+  const k = Math.max(vr.width/VW, vr.height/VH);               // object-fit: cover
+  const ox = (vr.width - VW*k)/2, oy = (vr.height - VH*k)/2;
+  const sx = (fr.left - vr.left - ox)/k, sy = (fr.top - vr.top - oy)/k, sw = fr.width/k, sh = fr.height/k;
+  const c = document.createElement('canvas');
+  c.width = 630; c.height = 880;
+  c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
 }
 
+$('scanBtn').addEventListener('click', openCam);
+$('camClose').addEventListener('click', closeCam);
+$('shutter').addEventListener('click', async () => {
+  if(!$('video').videoWidth) return;
+  const card = grabFrame(); closeCam();
+  try{ await scanCard(card); }catch(err){ setBar(null); setStatus(err?.message || 'Scan failed. Try typing the name instead.'); }
+});
+
+/* Photo from library: crop it to card shape around the center */
 $('photo').addEventListener('change', async e => {
   const file = e.target.files?.[0]; if(!file) return;
   e.target.value = '';
-  const url = URL.createObjectURL(file);
-  const prev = $('preview'); prev.src = url; prev.style.display = 'block';
   try{
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const W = img.naturalWidth, H = img.naturalHeight;
-    const s = Math.min(1, 1600 / Math.max(W, H));
-    const worker = await getWorker();
-
-    setStatus('Reading card name…'); setBar(0);
-    const top = toCanvas(img, 0, 0, W, H*0.22, Math.min(2, s*1.6));
-    const topText = (await worker.recognize(top)).data.text;
-
-    setStatus('Reading card number…'); setBar(0);
-    const bottom = toCanvas(img, 0, H*0.82, W, H*0.18, Math.min(3, s*2.5));
-    const botText = (await worker.recognize(bottom)).data.text;
-    setBar(null);
-
-    let numInfo = findNumber(botText);
-    let names = guessNames(topText);
-    if(!numInfo || !names.length){
-      setStatus('Taking a closer look…');
-      const full = (await worker.recognize(toCanvas(img, 0, 0, W, H, s))).data.text;
-      numInfo = numInfo || findNumber(full);
-      if(!names.length) names = guessNames(full);
-    }
-
-    const guess = [names[0] || '', numInfo ? `${numInfo.num}/${numInfo.total}` : ''].join(' ').trim();
-    $('q').value = guess;
-    if(!guess){ setStatus("Couldn't read the card. Type the name or number below."); return; }
-
-    setStatus(`Read: ${guess}. Looking up…`);
-    let cards = [];
-    if(numInfo){
-      cards = await api(buildQuery('', numInfo.num, numInfo.total));
-      if(names.length && cards.length > 1){
-        const hits = cards.filter(c => names.some(n => c.name.toLowerCase().includes(n.toLowerCase())));
-        if(hits.length) cards = hits;
-      }
-    }
-    if(!cards.length && names.length){
-      for(const n of names){ cards = await api(buildQuery(n, numInfo?.num, null)); if(cards.length) break; }
-      if(!cards.length) cards = await api(buildQuery(names[0], null, null));
-    }
-    showResults(cards, names[0]);
-  }catch(err){
-    setBar(null);
-    setStatus((err && err.message) ? err.message : 'Scan failed. Try typing the name instead.');
-  }
+    const bmp = await createImageBitmap(file, {imageOrientation:'from-image'}).catch(async () => {
+      const i = new Image(); i.src = URL.createObjectURL(file); await i.decode(); return i;
+    });
+    const W = bmp.width, H = bmp.height, R = 63/88;
+    let cw = W, ch = W / R; if(ch > H){ ch = H; cw = H * R; }
+    const c = document.createElement('canvas'); c.width = 630; c.height = 880;
+    c.getContext('2d').drawImage(bmp, (W-cw)/2, (H-ch)/2, cw, ch, 0, 0, 630, 880);
+    await scanCard(c);
+  }catch(err){ setBar(null); setStatus(err?.message || 'Scan failed. Try typing the name instead.'); }
 });
 
 $('searchForm').addEventListener('submit', e => { e.preventDefault(); $('q').blur(); search($('q').value); });
