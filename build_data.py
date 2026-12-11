@@ -417,8 +417,17 @@ def split_product(raw):
     return name, labels
 def match_name(n):
     return clean(re.sub(r'\s*[\(\[][^\)\]]*[\)\]]', '', n).replace('δ', ' ').replace('★', ' star '))
+def canon_label(l):
+    l = l.lower()
+    if re.search(r'poke ?ball|pokeball', l): return 'x:Poké Ball Reverse Holo'
+    if 'master ball' in l or 'masterball' in l: return 'x:Master Ball Reverse Holo'
+    if re.search(r'energy (symbol )?(pattern|reverse)', l): return 'x:Energy Reverse Holo'
+    if 'cosmos' in l: return 'x:Cosmos Holo'
+    if 'cracked ice' in l: return 'x:Cracked Ice Holo'
+    return None
 def label_key(label):
     l = label.lower().strip()
+    if canon_label(l): return canon_label(l), True
     if l in FINISH: return FINISH[l], True
     if FINISH_X.match(l): return 'x:' + label.replace('Holofoil', 'Holo'), True
     return 'x:' + label, False
@@ -444,10 +453,15 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
         prods = tcgcsv_get(f'/{gid}/products'); prices = tcgcsv_get(f'/{gid}/prices') or []
         if not prods: continue
         subs, market = {}, {}
+        shadowless = 'shadowless' in gname.lower()
+        SHADOW = {'1stEditionHolofoil': 'x:1st Edition Shadowless Holo', '1stEditionNormal': 'x:1st Edition Shadowless',
+                  'holofoil': 'x:Shadowless Holo', 'normal': 'x:Shadowless'}
         for p in prices:
             st = (p.get('subTypeName') or 'Normal'); key = SUBTYPE.get(st.lower(), 'x:' + st)
+            if shadowless: key = SHADOW.get(key, key)
             subs.setdefault(p['productId'], []).append(key)
-            if p.get('marketPrice') is not None: market.setdefault(p['productId'], {})[key] = round(p['marketPrice'], 2)
+            val = p.get('marketPrice') if p.get('marketPrice') is not None else (p.get('midPrice') if p.get('midPrice') is not None else p.get('lowPrice'))
+            if val is not None: market.setdefault(p['productId'], {})[key] = round(val, 2)
         items = []
         for p in prods:
             ext = {e.get('name'): e.get('value') for e in (p.get('extendedData') or [])}
@@ -482,9 +496,10 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                 if mine:
                     c = cards[mine[0]]
                     if not lab:
-                        put(c, 11, pid); put(c, 12, market.get(pid, {}))
+                        if not shadowless or not (len(c) > 11 and c[11]): put(c, 11, pid)
+                        put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **market.get(pid, {})))
                         if mine[0] in guessed and pr: c[7] = pr; guessed.discard(mine[0]); stats['tcg_printings_fixed'] += 1
-                        elif 'reverseHolofoil' in pr and 'reverseHolofoil' not in c[7]:     # TCGplayer sells a reverse holo the printing data missed
+                        elif 'reverseHolofoil' in pr and 'reverseHolofoil' not in c[7] and not shadowless:     # TCGplayer sells a reverse holo the printing data missed
                             c[7].append('reverseHolofoil'); stats['tcg_reverse_holo_added'] += 1
                     else:                                  # e.g. (Cosmos Holo), (Prerelease): another printing of this card
                         for k, core in lab:
@@ -518,6 +533,23 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                    species_in(it['name'], sp_list), list(dict.fromkeys(core)), [] if new_set else [k for k, isc in lab if not isc], 'g', '', pid, market.get(pid, {})]
             cards.append(row); in_set.setdefault(target, {}).setdefault(nk, []).append(len(cards) - 1)
             stats['tcg_cards_added'] += 1
+    tidy_prices(sets, cards, stats)
+def tidy_prices(sets, cards, stats):
+    for c in cards:
+        if sets[c[0]][8] != 'en' or len(c) < 13 or not c[12]: continue
+        pr, core = c[12], c[7]
+        # 3: no reverse holos before mid-2002; drop one TCGplayer has never priced
+        if sets[c[0]][3] < '2002-05-01' and 'reverseHolofoil' in core and 'reverseHolofoil' not in pr:
+            core.remove('reverseHolofoil'); stats['price_fix_old_reverse_removed'] += 1
+        # 2: a card with one printing gets its one TCGplayer price, whatever TCGplayer calls it
+        missing = [v for v in core if v not in pr]
+        if len(core) == 1 and missing:
+            pr[core[0]] = min(pr.values()); stats['price_fix_single_printing'] += 1
+        elif missing:
+            std = {k: v for k, v in pr.items() if not k.startswith('x:')}
+            for v in missing:
+                if v == 'holofoil' and 'normal' in std and 'normal' not in core: pr[v] = std['normal']; stats['price_fix_holo_as_normal'] += 1
+                elif v == 'normal' and 'holofoil' in std and 'holofoil' not in core: pr[v] = std['holofoil']; stats['price_fix_normal_as_holo'] += 1
 
 species = {}
 for r in csv.DictReader(open(os.path.join(PA, 'data/v2/csv/pokemon_species_names.csv'), encoding='utf-8')):
