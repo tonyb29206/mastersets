@@ -199,7 +199,7 @@ const VAR = {
 const VORDER = Object.keys(VAR);
 const has1st = c => c && c.variants && c.variants.some(x => x.startsWith('1stEdition') || x.startsWith('x:1st Edition'));
 const vlabel = (v, c) => { const m = String(v).match(/^(.*)@([a-z-]+)$/); return m ? vlabel1(m[1], c) + ' · ' + (LNAME[m[2]] || m[2]) : vlabel1(v, c); };
-const vlabel1 = (v, c) => (v === 'any' || v === 'card') ? 'Got it' : (v === 'normal' && has1st(c)) ? 'Unlimited'
+const vlabel1 = (v, c) => v === 'any' ? 'Got it' : (v === 'normal' && has1st(c)) ? 'Unlimited'
   : (v === 'holofoil' && has1st(c)) ? 'Unlimited Holo'
   : VAR[v] || (String(v).startsWith('x:') ? String(v).slice(2) : String(v).replace(/^1stEdition/, '1st Edition ').replace(/([a-z])([A-Z])/g, '$1 $2')
   .replace(/holofoil/ig, 'Holo').replace(/\s+/g, ' ').trim().replace(/\b[a-z]/g, c => c.toUpperCase()));
@@ -447,7 +447,13 @@ const LANGS = [['en', 'English'], ['ja', 'Japanese'], ['zh-tw', 'Chinese (Tradit
 const EU = [['fr', 'French', 'f'], ['de', 'German', 'd'], ['it', 'Italian', 'i'], ['es', 'Spanish', 's'], ['pt', 'Portuguese', 'p']];
 const LNAME = Object.fromEntries([...LANGS, ...EU.map(x => [x[0], x[1]])]);
 const LSHORT = { en: 'EN', ja: 'JP', 'zh-tw': 'TC', 'zh-cn': 'SC', ko: 'KR', th: 'TH', id: 'ID', fr: 'FR', de: 'DE', it: 'IT', es: 'ES', pt: 'PT' };
-const defInc = () => ({ cats: { main: 1, promo: 1, kit: 1, stamp: 1, misc: 1, wcd: 0, energy: 0 }, regional: true, langs: ['en'], eu: [] });
+const defInc = () => ({ cats: { main: 1, promo: 1, kit: 1, stamp: 1, misc: 1, wcd: 0, energy: 0 }, regional: true, langs: ['en'], eu: [], xs: 0, xe: 0 });
+/* extra printings: stamped versions vs error / misprint versions (jumbos are never included) */
+const XERR = /error|missing|misprint|no holo|miscut|crimp|wrong|upside|shifted|no e reader|no ereader|without/i;
+function extrasFor(list, card) {
+  const inc = list.inc; if (!inc || (!inc.xs && !inc.xe) || !card.extra || !card.extra.length) return [];
+  return card.extra.filter(k => !/jumbo/i.test(k) && (XERR.test(k) ? inc.xe : inc.xs));
+}
 const PLAIN = new Set(['normal', 'holofoil', 'reverseHolofoil', '1stEditionNormal', '1stEditionHolofoil']);
 const incOf = list => list.inc || (list.inc = defInc());
 const REGIONAL = /\b(alolan|galarian|hisuian|paldean)\b/i;
@@ -461,10 +467,13 @@ function allowed(list, c) {
 }
 function incHtml(inc, kind) {
   const box = (attr, on, label) => `<label class="opt"><input type="checkbox" ${attr} ${on ? 'checked' : ''}> ${esc(label)}</label>`;
-  if (kind === 'set') return `<div class="field"><span>Also track these language printings (extra buttons on each card)</span>
+  if (kind === 'set') return `<div class="field"><span>Extra printings</span>${box('data-xs', inc.xs, 'Stamped printings (set logo, prerelease, staff, league…)')}${box('data-xe', inc.xe, 'Error & misprint printings')}</div>
+    <div class="field"><span>Also track these language printings (extra buttons on each card)</span>
     <div class="cols">${EU.map(([k, n]) => box(`data-eu="${k}"`, inc.eu.includes(k), n)).join('')}</div></div>`;
   return `<div class="field"><span>Card types</span>${CATS.map(([k, n]) => box(`data-cat="${k}"`, inc.cats[k], n)).join('')}
-      ${box('data-reg', inc.regional, 'Regional forms (Alolan, Galarian, Hisuian, Paldean)')}</div>
+      ${box('data-reg', inc.regional, 'Regional forms (Alolan, Galarian, Hisuian, Paldean)')}
+      ${box('data-xs', inc.xs, 'Stamped printings (set logo, prerelease, staff, league…)')}
+      ${box('data-xe', inc.xe, 'Error & misprint printings')}</div>
     <div class="field"><span>Languages: separate cards</span><div class="cols">${LANGS.map(([k, n]) => box(`data-lang="${k}"`, inc.langs.includes(k), n)).join('')}</div></div>
     <div class="field"><span>Languages: extra printings of English cards</span><div class="cols">${EU.map(([k, n]) => box(`data-eu="${k}"`, inc.eu.includes(k), n)).join('')}</div></div>`;
 }
@@ -472,6 +481,8 @@ function readInc(el, base) {
   const inc = JSON.parse(JSON.stringify(base || defInc()));
   el.querySelectorAll('[data-cat]').forEach(i => inc.cats[i.dataset.cat] = i.checked ? 1 : 0);
   const reg = el.querySelector('[data-reg]'); if (reg) inc.regional = reg.checked;
+  const xs = el.querySelector('[data-xs]'); if (xs) inc.xs = xs.checked ? 1 : 0;
+  const xe = el.querySelector('[data-xe]'); if (xe) inc.xe = xe.checked ? 1 : 0;
   if (el.querySelector('[data-lang]')) inc.langs = [...el.querySelectorAll('[data-lang]:checked')].map(i => i.dataset.lang);
   if (el.querySelector('[data-eu]')) inc.eu = [...el.querySelectorAll('[data-eu]:checked')].map(i => i.dataset.eu);
   if (!inc.langs.length && !inc.eu.length) inc.langs = ['en'];
@@ -748,7 +759,7 @@ function sortCards(cards) {
 /* ---------- list math ---------- */
 const getList = id => db.lists.find(l => l.id === id);
 function itemsOf(list, card) {
-  const base = list.variants ? card.variants : ['any'], inc = list.inc;
+  const base = list.variants ? vsort([...card.variants, ...extrasFor(list, card)]) : ['any'], inc = list.inc;
   if (!inc || !inc.eu || !inc.eu.length || (card.set.lang || 'en') !== 'en' || card.dex) return base;
   const out = inc.langs.includes('en') || list.kind === 'set' ? base.slice() : [];
   const std = base.filter(v => v === 'any' || PLAIN.has(v));
@@ -1123,7 +1134,7 @@ function detail(list, cid) {
     </div>
     <input type="file" id="phF" accept="image/*" hidden>
     ${c.dex ? '' : `<div class="field"><span>Versions to collect for this card</span>
-      ${vsort([...VORDER.filter(k => !OLDV[k]), ...c.variants]).map(k => `<label class="opt"><input type="checkbox" data-v="${esc(k)}" ${c.variants.includes(k) ? 'checked' : ''}> ${esc(vlabel(k, c))}</label>`).join('')}
+      ${vsort([...VORDER.filter(k => !OLDV[k]), ...c.variants, ...(c.extra || [])]).map(k => `<label class="opt"><input type="checkbox" data-v="${esc(k)}" ${c.variants.includes(k) ? 'checked' : ''}> ${esc(vlabel(k, c))}</label>`).join('')}
       <div class="add" style="margin-top:8px"><input type="text" id="xvI" placeholder="Another version, e.g. Poké Ball Reverse Holo"><button class="btn small alt" id="xvB">Add</button></div></div>`}
     <div class="row">${removable ? '<button class="btn danger" id="rmB">Remove from list</button>'
       : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn alt" id="doneB">Done</button></div>`,

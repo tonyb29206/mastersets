@@ -484,6 +484,8 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                     if not lab:
                         put(c, 11, pid); put(c, 12, market.get(pid, {}))
                         if mine[0] in guessed and pr: c[7] = pr; guessed.discard(mine[0]); stats['tcg_printings_fixed'] += 1
+                        elif 'reverseHolofoil' in pr and 'reverseHolofoil' not in c[7]:     # TCGplayer sells a reverse holo the printing data missed
+                            c[7].append('reverseHolofoil'); stats['tcg_reverse_holo_added'] += 1
                     else:                                  # e.g. (Cosmos Holo), (Prerelease): another printing of this card
                         for k, core in lab:
                             if core and k not in c[7]: c[7].append(k)
