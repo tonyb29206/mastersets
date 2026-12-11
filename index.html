@@ -500,6 +500,38 @@ function readInc(el, base) {
   return inc;
 }
 
+/* a printing the card data now names differently: "Reverse Cosmos Holo" -> "Cosmos Reverse Holo",
+   My First Battle deck markers ("Bulbasaur" -> the card itself, "Pikachu" on Potion -> "Pikachu Deck") */
+function renamedV(n, v) {
+  const all = [...n.variants, ...(n.extra || [])];
+  const key = x => clean(String(x).replace(/^x:/, '')).split(' ').filter(w => w && !/^(pikachu|bulbasaur|squirtle|charmander|deck)$/.test(w)).sort().join(' ');
+  if (n.set.id === 'mfb') {
+    const deck = /^x:(Pikachu|Bulbasaur|Squirtle|Charmander)$/.exec(v);
+    if (deck) return all.includes(v + ' Deck') ? v + ' Deck' : (n.variants.includes('normal') ? 'normal' : v);
+    if (v === 'normal' && !n.variants.includes('normal')) return n.variants[0];
+  }
+  return all.find(x => key(x) === key(v) && key(v)) || v;
+}
+/* a TCGplayer-only card (e.g. "Bulbasaur (Build-A-Bear Workshop Exclusive)" under Miscellaneous) that the card data
+   now lists as a printing of its set card: move any tick across, then let the old card go */
+function movedTcg(list, c) {
+  if (!/^tcg\d/.test(c.set.id || '')) return false;
+  const m = /^(.*?)\s*\((.+)\)\s*$/.exec(c.name || ''), nm = (c.num || '').split('/');
+  const words = x => new Set(clean(x.replace(/^x:/, '')).split(' ').filter(w => w.length > 1 && !/^(holo|holofoil|reverse|stamp|stamped|exclusive|promo|workshop|the|and|of|edition)$/.test(w)));
+  const ownedKeys = Object.keys(list.owned).filter(k => k.startsWith(c.id + '|'));
+  if (m && nm.length === 2) {
+    const lw = words(m[2]);
+    for (const h of DATA.cards) {
+      if (h.set.lang !== 'en' || clean(h.name) !== clean(m[1]) || parseInt(h.num, 10) !== parseInt(nm[0], 10) || String(parseInt(h.set.total, 10)) !== String(parseInt(nm[1], 10))) continue;
+      const key = (h.extra || []).concat(h.variants).find(k => { const kw = words(k); return kw.size && lw.size && ([...kw].every(w => lw.has(w)) || [...lw].every(w => kw.has(w))); });
+      if (!key) continue;
+      if (ownedKeys.length) list.owned[h.id + '|' + key] = true;
+      ownedKeys.forEach(k => delete list.owned[k]);
+      return true;
+    }
+  }
+  return !ownedKeys.length;      /* gone from the data and never ticked: drop it */
+}
 function syncList(list) {
   if (!DATA) return { added: 0, moved: 0 };
   let added = 0, moved = 0;
@@ -524,11 +556,16 @@ function syncList(list) {
         const holo = nv === '1stEditionHolofoil', alt = n.variants.find(x => x.startsWith('x:1st Edition') && x.includes('Holo') === holo);
         if (alt) nv = alt;
       }
+      if (nv !== 'any' && !n.variants.includes(nv) && !(n.extra || []).includes(nv)) nv = renamedV(n, nv);
+      /* a patterned reverse that turned out to be the card's ordinary reverse holo (EX-era "Energy Reverse Holo") */
+      if (/^x:(\w+ Reverse Holo|(Reverse Holo |Holo )?Set Logo Stamp)$/.test(nv) && !n.variants.includes(nv) && !(n.extra || []).includes(nv) && n.variants.includes('reverseHolofoil')) nv = 'reverseHolofoil';
       if (nv !== 'any' && !n.variants.includes(nv)) n.variants = vsort([...n.variants, nv]);
       list.owned[n.id + '|' + nv] = true;
     }
     if (list.hidden[o.id]) { delete list.hidden[o.id]; list.hidden[n.id] = true; }
-    if (o.id !== n.id) Object.keys(list.hidden).forEach(k => { if (k.startsWith(o.id + '|')) { delete list.hidden[k]; list.hidden[n.id + k.slice(o.id.length)] = true; } });
+    Object.keys(list.hidden).forEach(k => { if (!k.startsWith(o.id + '|')) return; let v = k.slice(o.id.length + 1);
+      if (/^x:(\w+ Reverse Holo|(Reverse Holo |Holo )?Set Logo Stamp)$/.test(v) && !n.variants.includes(v) && !(n.extra || []).includes(v) && n.variants.includes('reverseHolofoil')) v = 'reverseHolofoil';
+      delete list.hidden[k]; list.hidden[n.id + '|' + v] = true; });
     return n;
   });
   /* the same card can now appear twice if an old copy and a new copy both matched */
@@ -545,7 +582,7 @@ function syncList(list) {
     const cam = list.cameos ? cameoIds(dexNo) : {};
     for (const [id, note] of Object.entries(cam)) { const c = DATA.byId.get(id); if (c && !want.has(id) && allowed(list, c)) want.set(id, note); }
     const before = list.cards.length;
-    list.cards = list.cards.filter(c => c.manual || c.added || want.has(c.id) || !DATA.byId.has(c.id));
+    list.cards = list.cards.filter(c => c.manual || c.added || want.has(c.id) || (!DATA.byId.has(c.id) && !movedTcg(list, c)));
     list.removed = before - list.cards.length;
     const have = new Set(list.cards.map(c => c.id));
     for (const [id, note] of want) {

@@ -184,6 +184,11 @@ def parse_variants(src):
         sm = re.search(r'stamp\s*:\s*\[([^\]]*)\]', blk)
         if sm: d['stamp'] = re.findall(r'''["']([^"']+)["']''', sm.group(1))
         if d: out.append(d)
+    # TCGdex sometimes names the foil pattern of a card's only reverse holo (EX-era "energy" reverses).
+    # That is the ordinary reverse holo, not a second one, so drop the pattern name.
+    revs = [d for d in out if d.get('type') == 'reverse' and not d.get('stamp') and not d.get('size') and not d.get('subtype')]
+    if len(revs) == 1 and revs[0].get('foil') and revs[0]['foil'] not in EXTRA_FOILS:
+        revs[0].pop('foil')
     return out
 
 dex_sets = {}      # clean(en name) -> info
@@ -422,7 +427,7 @@ def canon_label(l):
     if re.search(r'poke ?ball|pokeball', l): return 'x:Poké Ball Reverse Holo'
     if 'master ball' in l or 'masterball' in l: return 'x:Master Ball Reverse Holo'
     if re.search(r'energy (symbol )?(pattern|reverse)', l): return 'x:Energy Reverse Holo'
-    if 'cosmos' in l: return 'x:Cosmos Holo'
+    if 'cosmos' in l: return 'x:Cosmos Reverse Holo' if 'reverse' in l else 'x:Cosmos Holo'
     if 'cracked ice' in l: return 'x:Cracked Ice Holo'
     return None
 def label_key(label):
@@ -439,6 +444,7 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
     groups = tcgcsv_get('/groups')
     if not groups: print('TCGCSV: no groups, skipped'); return
     sp_list = sorted(((i, clean(n)) for i, n in enumerate(species)), key=lambda x: len(x[1]))
+    sp_names = {n for _, n in sp_list}
     first = lambda n: (match_name(n).split(' ') or [''])[0]
     vote_idx, in_set, set_size, by_full = {}, {}, Counter(), {}
     for ci, c in enumerate(cards):
@@ -468,6 +474,7 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
             full = (ext.get('Number') or '').strip()
             if not full or (ext.get('Rarity') or '').lower() == 'code card': continue
             name, labels = split_product(p['name'])
+            labels = [l for l in labels if clean(l) not in sp_names or clean(l) == clean(name)]
             items.append(dict(pid=p['productId'], name=name, labels=labels, num=full.split('/')[0].strip(), full=full,
                               rar=ext.get('Rarity') or '', ctype=ext.get('Card Type') or ''))
         if not items: continue
@@ -476,7 +483,7 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
         for it in items:
             for si in vote_idx.get((numkey(it['num']), first(it['name'])), ()): votes[si] += 1
         target = None
-        if votes:
+        if votes and not re.search(r'miscellaneous', gname, re.I):     # a grab-bag group is never one set
             si, n = votes.most_common(1)[0]
             distinct = len({(numkey(it['num']), first(it['name'])) for it in items})
             if n >= max(2, 0.5 * min(distinct, set_size[si])) or (distinct <= 2 and n >= distinct): target = si
@@ -523,6 +530,24 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                     if pm: put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **{k: min(pm.values()) for k, isc in lab if isc}))
                     stats['tcg_exclusives_moved_to_set_card'] += 1
                     continue
+            # store exclusives and stamped copies of a set card listed under Miscellaneous (Build-A-Bear, Best Buy...):
+            # add them to that set card as one more printing, unless the card already has that printing
+            if new_set and sets[target][7] in ('kit', 'misc') and lab and not any(isc for _, isc in lab) and '/' in it['full']:
+                tot = str(int(re.sub(r'\D', '', it['full'].split('/')[1]) or 0)) if re.search(r'\d', it['full'].split('/')[1]) else ''
+                home = by_full.get((nk, tot, match_name(it['name'])), [])
+                if len(home) == 1:
+                    c = cards[home[0]]; ex = list(c[8]) if len(c) > 8 and c[8] else []
+                    key = 'x:' + ' '.join(it['labels'])
+                    same = next((k for k in ex + c[7] if same_printing(k, key, sets[c[0]][1])), None)
+                    stamps = [k for k in ex if re.search(r'stamp', k, re.I) and k not in (c[12] if len(c) > 12 and c[12] else {})]
+                    if not same and re.search(r'exclusive', key, re.I) and not re.search(r'stamp|holo|promo', key, re.I) and len(stamps) == 1:
+                        same = stamps[0]      # e.g. 151 Bulbasaur "(Best Buy Exclusive)" is its "Scarlet & Violet—151" stamped reverse holo
+                    if same: key = same
+                    else: ex.append(key); put(c, 8, ex)
+                    pm = market.get(pid, {})
+                    if pm: put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **{key: min(pm.values())}))
+                    stats['tcg_misc_moved_to_set_card'] += 1
+                    continue
             # a card this set didn't have, or a card in a TCGplayer-only group
             core = [k for k, isc in lab if isc] or pr or ['normal']
             extra_lab = [l for (k, isc), l in zip(lab, it['labels']) if not isc]
@@ -534,10 +559,27 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
             cards.append(row); in_set.setdefault(target, {}).setdefault(nk, []).append(len(cards) - 1)
             stats['tcg_cards_added'] += 1
     tidy_prices(sets, cards, stats)
+PLAIN_WORDS = {'holo', 'holofoil', 'reverse', 'stamp', 'stamped', 'exclusive', 'promo', 'workshop', 'the', 'and', 'of', 'edition'}
+def same_printing(a, b, set_name=''):
+    """'x:Build A Bear' and 'x:Build-A-Bear Workshop Exclusive' are the same printing;
+    so are 'x:Holo Set Logo Stamp' and 'x:Mega Evolution Stamped' on a Mega Evolution card"""
+    if set_name:
+        sn = clean(set_name)
+        logo = lambda k: re.search(r'set logo', k, re.I) or clean(re.sub(r'(?i)\b(holo|reverse|stamp(ed)?)\b', '', k[2:] if k.startswith('x:') else k)) == sn
+        if logo(a) and logo(b): return True
+    wa = {w for w in clean(a[2:] if a.startswith('x:') else a).split() if w not in PLAIN_WORDS and len(w) > 1}
+    wb = {w for w in clean(b[2:] if b.startswith('x:') else b).split() if w not in PLAIN_WORDS and len(w) > 1}
+    return bool(wa) and bool(wb) and (wa <= wb or wb <= wa)
 def tidy_prices(sets, cards, stats):
     for c in cards:
         if sets[c[0]][8] != 'en' or len(c) < 13 or not c[12]: continue
         pr, core = c[12], c[7]
+        ex = c[8] if len(c) > 8 and c[8] else []
+        labelled = [k for k in ex if k in pr]
+        if sets[c[0]][7] == 'promo' and core == ['normal'] and 'normal' not in pr and not (len(c) > 11 and c[11]) and len(labelled) >= 2:
+            base = next((k for k in labelled if not re.search(r'stamp', k, re.I)), None)
+            if base:      # the unlabelled TCGplayer version is the plain card: use it instead of a separate "Normal"
+                core[:] = [base]; c[8] = [k for k in ex if k != base]; stats['promo_normal_merged'] += 1
         # 3: no reverse holos before mid-2002; drop one TCGplayer has never priced
         if sets[c[0]][3] < '2002-05-01' and 'reverseHolofoil' in core and 'reverseHolofoil' not in pr:
             core.remove('reverseHolofoil'); stats['price_fix_old_reverse_removed'] += 1
@@ -559,6 +601,27 @@ species_ja = {}
 for r in csv.DictReader(open(os.path.join(PA, 'data/v2/csv/pokemon_species_names.csv'), encoding='utf-8')):
     if r['local_language_id'] in ('1', '11') and int(r['pokemon_species_id']) in species: species_ja[r['name']] = species[int(r['pokemon_species_id'])]
 add_asia(sets, cards, stats, species_ja, dex)
+
+# EX Team Rocket Returns to EX Power Keepers: the reverse holos carry the set logo stamp in the artwork,
+# so "Set Logo Stamp" printings there are the ordinary reverse holo, not another card.
+EX_STAMP_SETS = {'ex7', 'ex8', 'ex9', 'ex10', 'ex11', 'ex12', 'ex13', 'ex14', 'ex15', 'ex16'}
+for c in cards:
+    if sets[c[0]][0] not in EX_STAMP_SETS or sets[c[0]][8] != 'en' or len(c) < 9: continue
+    st = [x for x in c[8] if re.fullmatch(r'x:(Reverse Holo |Holo )?Set Logo Stamp', x)]
+    if not st: continue
+    c[8] = [x for x in c[8] if x not in st]
+    if 'reverseHolofoil' not in c[7]: c[7].append('reverseHolofoil')
+    stats['ex_set_logo_is_reverse'] += 1
+
+# My First Battle: every card carries a deck marker (Pikachu, Bulbasaur...). A card in one deck is just that card;
+# Potion and Switch come in all four decks, so those four are the printings.
+DECKS = ('Pikachu', 'Bulbasaur', 'Squirtle', 'Charmander')
+for c in cards:
+    if sets[c[0]][0] != 'mfb' or len(c) < 9: continue
+    deck = [x for x in c[8] if x in ['x:' + d for d in DECKS]]
+    rest = [re.sub(r'\s+(%s)\b' % '|'.join(DECKS), '', x) for x in c[8] if x not in deck]
+    if len(deck) > 1: c[7] = [x for x in c[7] if x != 'normal'] + ['x:' + d[2:] + ' Deck' for d in deck]
+    c[8] = list(dict.fromkeys(rest)); stats['mfb_deck_markers'] += 1
 
 if TCGCSV:
     add_tcgplayer(sets, cards, guessed, dex, stats)
