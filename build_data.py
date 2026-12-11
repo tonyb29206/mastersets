@@ -437,6 +437,7 @@ def canon_label(l):
     if re.search(r'poke ?ball|pokeball', l): return 'x:Poké Ball Reverse Holo'
     if 'master ball' in l or 'masterball' in l: return 'x:Master Ball Reverse Holo'
     if re.search(r'energy (symbol )?(pattern|reverse)', l): return 'x:Energy Reverse Holo'
+    if re.fullmatch(r'holo (common|uncommon|rare)', l.strip()): return 'holofoil'   # Detective Pikachu "(Holo Common)"
     if 'cosmos' in l: return 'x:Cosmos Reverse Holo' if 'reverse' in l else 'x:Cosmos Holo'
     if 'cracked ice' in l: return 'x:Cracked Ice Holo'
     return None
@@ -519,6 +520,8 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                         elif 'reverseHolofoil' in pr and 'reverseHolofoil' not in c[7] and not shadowless:     # TCGplayer sells a reverse holo the printing data missed
                             c[7].append('reverseHolofoil'); stats['tcg_reverse_holo_added'] += 1
                     else:                                  # e.g. (Cosmos Holo), (Prerelease): another printing of this card
+                        if mine[0] in guessed and any(core for _, core in lab):    # printings were only guessed: TCGplayer knows better
+                            c[7] = []; guessed.discard(mine[0]); stats['tcg_printings_fixed'] += 1
                         for k, core in lab:
                             if core and k not in c[7]: c[7].append(k)
                             elif not core:

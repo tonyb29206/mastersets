@@ -211,6 +211,7 @@ const VORDER = Object.keys(VAR);
 const has1st = c => c && c.variants && c.variants.some(x => x.startsWith('1stEdition') || x.startsWith('x:1st Edition'));
 const vlabel = (v, c) => { const m = String(v).match(/^(.*)@([a-z-]+)$/); return m ? vlabel1(m[1], c) + ' · ' + (LNAME[m[2]] || m[2]) : vlabel1(v, c); };
 const vlabel1 = (v, c) => v === 'any' ? 'Got it' : (v === 'normal' && has1st(c)) ? 'Unlimited'
+  : (v === 'reverseHolofoil' && c && c.set && /^ex(7|8|9|1[0-6])$/.test(c.set.id)) ? 'Stamped Reverse Holo'
   : (v === 'holofoil' && has1st(c)) ? 'Unlimited Holo'
   : VAR[v] || (String(v).startsWith('x:') ? String(v).slice(2) : String(v).replace(/^1stEdition/, '1st Edition ').replace(/([a-z])([A-Z])/g, '$1 $2')
   .replace(/holofoil/ig, 'Holo').replace(/\s+/g, ' ').trim().replace(/\b[a-z]/g, c => c.toUpperCase()));
@@ -511,6 +512,13 @@ function renamedV(n, v) {
     if (v === 'normal' && !n.variants.includes('normal')) return n.variants[0];
   }
   const same = all.find(x => key(x) === key(v) && key(v)); if (same) return same;
+  /* same printing under another name: "Pokemon Day 2026" = "League Reverse Holo 30th Pokeday" */
+  const dw = x => new Set(clean(String(x).replace(/^x:/, '')).replace(/pokemon day|poke day/g, 'pokeday').split(' ')
+    .filter(w => w.length > 1 && !/^(holo|holofoil|reverse|stamp|stamped|exclusive|promo|workshop|the|and|of|edition|league|pokemon|anniversary|mirror|(19|20)\d\d|\d+(st|nd|rd|th))$/.test(w)));
+  const vw = dw(v);
+  const near = vw.size && all.filter(x => String(x).startsWith('x:')).find(x => { const xw = dw(x); return xw.size && ([...xw].every(w => vw.has(w)) || [...vw].every(w => xw.has(w))); });
+  if (near) return near;
+  if (/^x:holo (common|uncommon|rare)$/i.test(v) && all.includes('holofoil')) return 'holofoil';
   if (all.length === 1 && String(v).startsWith('x:')) return all[0];      /* the card has one version now (SWSH303 Illustration Contest) */
   /* a stamp the card data now treats as part of the card's design (McDonald's 2021 25th Celebration, promo set logos) */
   const re = n.set.cat === 'promo' ? /\b(25th celebration|set logo)( stamp)?\b/g : /\b25th celebration( stamp)?\b/g;
