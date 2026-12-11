@@ -471,7 +471,7 @@ function extrasFor(list, card) {
 }
 /* store, event and product exclusives of a set card (Build-A-Bear, Pokémon Center, Best Buy, prerelease, league, calendars…):
    real retail printings, so master sets include them unless switched off. Staff and tournament stamps stay under "Stamped". */
-const EXCL = /build.?a.?bear|pok[eé]mon center|best buy|costco|gamestop|eb games|toys ?r ?us|target|walmart|sam'?s club|library|premium collection|collection promo|pok[eé] ?day|pok[eé]mon day|calendar|snowflake|prerelease|league|exclusive|mcdonald|general mills|stamped|blue border|player rewards?|professor program|what'?s your favorite|set logo stamp/i;
+const EXCL = /build.?a.?bear|pok[eé]mon center|best buy|costco|gamestop|eb games|toys ?r ?us|target|walmart|sam'?s club|library|premium collection|collection promo|pok[eé] ?day|pok[eé]mon day|calendar|snowflake|prerelease|league|exclusive|mcdonald|general mills|stamped|blue border|player rewards?|professor program|what'?s your favorite|set logo stamp|games expo|comic.?con|sdcc|origins/i;
 const isExclusive = k => EXCL.test(k) && !/staff|jumbo|finalist|top (sixteen|thirty|16|32|eight|8)|winner|championship/i.test(k);
 const PLAIN = new Set(['normal', 'holofoil', 'reverseHolofoil', '1stEditionNormal', '1stEditionHolofoil']);
 const incOf = list => list.inc || (list.inc = defInc());
@@ -862,8 +862,15 @@ const getList = id => db.lists.find(l => l.id === id);
 /* printings you said are not part of your set are left out */
 const hidV = (list, c, v) => !!list.hidden[c.id + '|' + v];
 function itemsOf(list, card) { return allItemsOf(list, card).filter(v => !hidV(list, card, v)); }
+/* with "Track each version separately" off, finishes (holo, reverse holo, 1st edition, Shadowless, foil patterns)
+   count as one card, but promo and stamped versions still get their own tile */
+const STAMPY = /stamp|promo|exclusive|deck|prerelease|league|staff|winner|championship|finalist|calendar|snowflake|build.?a.?bear|pok[eé]mon center|best buy|costco|gamestop|day|expo|comic|origins|sdcc|event/i;
+const isFinish = k => PLAIN.has(k) || (String(k).startsWith('x:') && !STAMPY.test(k));
+const EXSTAMP = /^ex(7|8|9|1[0-6])$/;      /* EX Team Rocket Returns – Power Keepers: the reverse holo is the set-stamped card */
+const finishesOf = card => { const f = card.variants.filter(k => isFinish(k) && !(k === 'reverseHolofoil' && card.set && EXSTAMP.test(card.set.id))); return f.length ? f : card.variants; };
 function allItemsOf(list, card) {
-  const base = list.variants ? vsort([...card.variants, ...extrasFor(list, card)]) : ['any'], inc = list.inc;
+  const base = list.variants ? vsort([...card.variants, ...extrasFor(list, card)])
+    : card.dex ? ['any'] : ['any', ...vsort([...card.variants.filter(k => !finishesOf(card).includes(k)), ...extrasFor(list, card)])], inc = list.inc;
   if (!inc || !inc.eu || !inc.eu.length || (card.set.lang || 'en') !== 'en' || card.dex) return base;
   const out = inc.langs.includes('en') || list.kind === 'set' ? base.slice() : [];
   const std = base.filter(v => v === 'any' || PLAIN.has(v));
@@ -871,7 +878,7 @@ function allItemsOf(list, card) {
   return out.length ? out : base;
 }
 function isOwned(list, card, v) {
-  if (v === 'any') return !!list.owned[card.id + '|any'] || card.variants.some(x => list.owned[card.id + '|' + x]);
+  if (v === 'any') return !!list.owned[card.id + '|any'] || (card.dex ? card.variants : finishesOf(card)).some(x => list.owned[card.id + '|' + x]);
   return !!list.owned[card.id + '|' + v];
 }
 function cardState(list, card) {
@@ -1208,7 +1215,7 @@ function quickHide(list, cid, v) {
   } });
 }
 function itemHtml(list, c, v) {
-  const own = v !== null && isOwned(list, c, v), label = v === null || v === 'any' ? '' : vlabel(v, c), pr = v === null ? null : priceOf(c, v);
+  const own = v !== null && isOwned(list, c, v), label = v === null ? '' : v === 'any' ? (allItemsOf(list, c).length > 1 ? 'Regular' : '') : vlabel(v, c), pr = v === null ? null : priceOf(c, v);
   return `<article class="card ${own ? 'complete' : ''}">
     <button class="art" data-detail="${esc(c.id)}"${v !== null ? ` data-v="${esc(v)}"` : ''} aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"', v)}<span class="no" ${pics(c, false, v).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
     ${v !== null && !hidV(list, c, v) ? `<button class="xb" data-x="${esc(c.id)}" data-v="${esc(v)}" aria-label="Not part of my set: ${esc(c.name)}${label ? ' ' + esc(label) : ''}">×</button>` : ''}
@@ -1233,7 +1240,7 @@ function cardHtml(list, c) {
   </article>`;
 }
 function setOwned(list, card, v, on) {
-  if (v === 'any') { [...card.variants, 'any'].forEach(x => delete list.owned[card.id + '|' + x]); if (on) list.owned[card.id + '|any'] = true; }
+  if (v === 'any') { [...(card.dex ? card.variants : finishesOf(card)), 'any'].forEach(x => delete list.owned[card.id + '|' + x]); if (on) list.owned[card.id + '|any'] = true; }
   else if (on) list.owned[card.id + '|' + v] = true; else delete list.owned[card.id + '|' + v];
 }
 function toggle(list, cid, v) {
@@ -1394,7 +1401,7 @@ async function savePics(list, btn) {
 function listOptions(list) {
   sheet(`<h3>${esc(list.name)} options</h3>
     ${list.kind === 'dex' ? '' : `<label class="opt"><input type="checkbox" id="varT" ${list.variants ? 'checked' : ''}> Track each version separately (holo, reverse holo, 1st edition)</label>
-    <p>Turn this off to count each card once, whatever its finish.</p>`}
+    <p>Turn this off to count each card once, whatever its finish. Promo and stamped versions still get their own tile.</p>`}
     ${(list.kind || 'master') === 'master' ? `<label class="opt"><input type="checkbox" id="camT" ${list.cameos ? 'checked' : ''}> Include cameo cards (where ${esc(list.name)} appears in another card's artwork)</label>
       <div id="incBox">${incHtml(incOf(list), 'master')}</div>` : list.kind === 'set' ? `<div id="incBox">${incHtml(incOf(list), 'set')}</div>` : ''}
     <div class="field"><span>List name</span><input type="text" id="nmI" value="${esc(list.name)}"></div>
