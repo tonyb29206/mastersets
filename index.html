@@ -510,14 +510,24 @@ function renamedV(n, v) {
     if (deck) return all.includes(v + ' Deck') ? v + ' Deck' : (n.variants.includes('normal') ? 'normal' : v);
     if (v === 'normal' && !n.variants.includes('normal')) return n.variants[0];
   }
-  return all.find(x => key(x) === key(v) && key(v)) || v;
+  const same = all.find(x => key(x) === key(v) && key(v)); if (same) return same;
+  if (all.length === 1 && String(v).startsWith('x:')) return all[0];      /* the card has one version now (SWSH303 Illustration Contest) */
+  /* a stamp the card data now treats as part of the card's design (McDonald's 2021 25th Celebration, promo set logos) */
+  const re = n.set.cat === 'promo' ? /\b(25th celebration|set logo)( stamp)?\b/g : /\b25th celebration( stamp)?\b/g;
+  const rest = clean(String(v).replace(/^x:/, '')).replace(re, '').replace(/\s+/g, ' ').trim();
+  if (rest !== clean(String(v).replace(/^x:/, ''))) {
+    const t = { '': 'normal', 'holo': 'holofoil', 'reverse holo': 'reverseHolofoil' }[rest] || (rest ? 'x:' + rest.replace(/\b\w/g, ch => ch.toUpperCase()) : '');
+    const hit = t && all.find(x => x === t || clean(x.replace(/^x:/, '')) === clean(t.replace(/^x:/, '')));
+    if (hit) return hit;
+  }
+  return v;
 }
 /* a TCGplayer-only card (e.g. "Bulbasaur (Build-A-Bear Workshop Exclusive)" under Miscellaneous) that the card data
    now lists as a printing of its set card: move any tick across, then let the old card go */
 function movedTcg(list, c) {
   if (!/^tcg\d/.test(c.set.id || '')) return false;
   const m = /^(.*?)\s*\((.+)\)\s*$/.exec(c.name || ''), nm = (c.num || '').split('/');
-  const words = x => new Set(clean(x.replace(/^x:/, '')).split(' ').filter(w => w.length > 1 && !/^(holo|holofoil|reverse|stamp|stamped|exclusive|promo|workshop|the|and|of|edition)$/.test(w)));
+  const words = x => new Set(clean(x.replace(/^x:/, '')).replace(/pokemon day|poke day/g, 'pokeday').split(' ').filter(w => w.length > 1 && !/^(holo|holofoil|reverse|stamp|stamped|exclusive|promo|workshop|the|and|of|edition|league|pokemon|anniversary|mirror|(19|20)\d\d|\d+(st|nd|rd|th))$/.test(w)));
   const ownedKeys = Object.keys(list.owned).filter(k => k.startsWith(c.id + '|'));
   if (m && nm.length === 2) {
     const lw = words(m[2]);

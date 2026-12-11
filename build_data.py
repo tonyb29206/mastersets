@@ -184,10 +184,20 @@ def parse_variants(src):
         sm = re.search(r'stamp\s*:\s*\[([^\]]*)\]', blk)
         if sm: d['stamp'] = re.findall(r'''["']([^"']+)["']''', sm.group(1))
         if d: out.append(d)
+    # a stamp on every printing of a card is part of the card's design (McDonald's 2021 25th Celebration Pikachu),
+    # not a separate stamped version: drop it
+    if out:
+        common = set.intersection(*[set(d.get('stamp', [])) for d in out]) - {'1st-edition'}
+        if common:
+            for d in out:
+                d['stamp'] = [x for x in d['stamp'] if x not in common]
+                if not d['stamp']: d.pop('stamp')
+            # a lone stamped printing (SWSH303 Illustration Contest 2022) says little about holo or not: let other data decide
+            if len(out) == 1: out[0]['soft'] = True
     # TCGdex sometimes names the foil pattern of a card's only reverse holo (EX-era "energy" reverses).
     # That is the ordinary reverse holo, not a second one, so drop the pattern name.
     revs = [d for d in out if d.get('type') == 'reverse' and not d.get('stamp') and not d.get('size') and not d.get('subtype')]
-    if len(revs) == 1 and revs[0].get('foil') and revs[0]['foil'] not in EXTRA_FOILS:
+    if len(revs) == 1 and revs[0].get('foil') and revs[0]['foil'] not in EXTRA_FOILS and any(d.get('type') in ('normal', 'holo') for d in out):
         revs[0].pop('foil')
     return out
 
@@ -261,7 +271,7 @@ for s in sets_raw:
         if dc and dc['name'] and clean(dc['name']).split(' ')[0] != clean(c['name']).split(' ')[0] and clean(dc['name']) not in clean(c['name']) and clean(c['name']) not in clean(dc['name']):
             dc = None; stats['name_mismatch'] += 1
         core, extra = [], []
-        if dc and dc['variants']:
+        if dc and dc['variants'] and not all(v.get('soft') for v in dc['variants']):
             stats['printings_tcgdex'] += 1
             for v in dc['variants']:
                 k, is_core = variant(v)
@@ -559,7 +569,10 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
             cards.append(row); in_set.setdefault(target, {}).setdefault(nk, []).append(len(cards) - 1)
             stats['tcg_cards_added'] += 1
     tidy_prices(sets, cards, stats)
-PLAIN_WORDS = {'holo', 'holofoil', 'reverse', 'stamp', 'stamped', 'exclusive', 'promo', 'workshop', 'the', 'and', 'of', 'edition'}
+PLAIN_WORDS = {'holo', 'holofoil', 'reverse', 'stamp', 'stamped', 'exclusive', 'promo', 'workshop', 'the', 'and', 'of', 'edition', 'league', 'pokemon', 'anniversary', 'mirror'}
+def pwords(k):
+    t = clean(k[2:] if k.startswith('x:') else k).replace('pokemon day', 'pokeday').replace('poke day', 'pokeday')
+    return {w for w in t.split() if w not in PLAIN_WORDS and len(w) > 1 and not re.fullmatch(r'(19|20)\d\d|\d+(st|nd|rd|th)', w)}
 def same_printing(a, b, set_name=''):
     """'x:Build A Bear' and 'x:Build-A-Bear Workshop Exclusive' are the same printing;
     so are 'x:Holo Set Logo Stamp' and 'x:Mega Evolution Stamped' on a Mega Evolution card"""
@@ -567,8 +580,7 @@ def same_printing(a, b, set_name=''):
         sn = clean(set_name)
         logo = lambda k: re.search(r'set logo', k, re.I) or clean(re.sub(r'(?i)\b(holo|reverse|stamp(ed)?)\b', '', k[2:] if k.startswith('x:') else k)) == sn
         if logo(a) and logo(b): return True
-    wa = {w for w in clean(a[2:] if a.startswith('x:') else a).split() if w not in PLAIN_WORDS and len(w) > 1}
-    wb = {w for w in clean(b[2:] if b.startswith('x:') else b).split() if w not in PLAIN_WORDS and len(w) > 1}
+    wa, wb = pwords(a), pwords(b)
     return bool(wa) and bool(wb) and (wa <= wb or wb <= wa)
 def tidy_prices(sets, cards, stats):
     for c in cards:
