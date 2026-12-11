@@ -552,13 +552,17 @@ def add_tcgplayer(sets, cards, guessed, species, stats):
                     c = cards[home[0]]; ex = list(c[8]) if len(c) > 8 and c[8] else []
                     key = 'x:' + ' '.join(it['labels'])
                     same = next((k for k in ex + c[7] if same_printing(k, key, sets[c[0]][1])), None)
+                    if not same and sets[c[0]][0] in EX_STAMP_SETS and 'reverseHolofoil' in c[7] and re.search(r'stamp', key, re.I) \
+                            and not pwords(re.sub(re.escape(sets[c[0]][1]), '', key, flags=re.I)):
+                        same = 'reverseHolofoil'      # "(Delta Species Stamped)": TCGplayer lists the set's stamped reverse holo twice
                     stamps = [k for k in ex if re.search(r'stamp', k, re.I) and k not in (c[12] if len(c) > 12 and c[12] else {})]
                     if not same and re.search(r'exclusive', key, re.I) and not re.search(r'stamp|holo|promo', key, re.I) and len(stamps) == 1:
                         same = stamps[0]      # e.g. 151 Bulbasaur "(Best Buy Exclusive)" is its "Scarlet & Violet—151" stamped reverse holo
                     if same: key = same
                     else: ex.append(key); put(c, 8, ex)
                     pm = market.get(pid, {})
-                    if pm: put(c, 12, dict(c[12] if len(c) > 12 and c[12] else {}, **{key: min(pm.values())}))
+                    have = c[12] if len(c) > 12 and c[12] else {}
+                    if pm and key not in have: put(c, 12, dict(have, **{key: min(pm.values())}))
                     stats['tcg_misc_moved_to_set_card'] += 1
                     continue
             # a card this set didn't have, or a card in a TCGplayer-only group
