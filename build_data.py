@@ -595,6 +595,9 @@ def tidy_prices(sets, cards, stats):
             base = next((k for k in labelled if not re.search(r'stamp', k, re.I)), None)
             if base:      # the unlabelled TCGplayer version is the plain card: use it instead of a separate "Normal"
                 core[:] = [base]; c[8] = [k for k in ex if k != base]; stats['promo_normal_merged'] += 1
+        elif sets[c[0]][7] == 'promo' and len(core) == 1 and core[0] not in pr and not (len(c) > 11 and c[11]) and len(labelled) == 1 and len(ex) == 1:
+            # TCGplayer sells the card only under a name like "(Illustration Contest 2022)": that is this card, not another version
+            pr[core[0]] = pr.pop(labelled[0]); c[8] = []; stats['promo_label_is_card'] += 1
         # 3: no reverse holos before mid-2002; drop one TCGplayer has never priced
         if sets[c[0]][3] < '2002-05-01' and 'reverseHolofoil' in core and 'reverseHolofoil' not in pr:
             core.remove('reverseHolofoil'); stats['price_fix_old_reverse_removed'] += 1
