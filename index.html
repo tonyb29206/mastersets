@@ -524,6 +524,7 @@ function syncList(list) {
       list.owned[n.id + '|' + nv] = true;
     }
     if (list.hidden[o.id]) { delete list.hidden[o.id]; list.hidden[n.id] = true; }
+    if (o.id !== n.id) Object.keys(list.hidden).forEach(k => { if (k.startsWith(o.id + '|')) { delete list.hidden[k]; list.hidden[n.id + k.slice(o.id.length)] = true; } });
     return n;
   });
   /* the same card can now appear twice if an old copy and a new copy both matched */
@@ -765,7 +766,10 @@ function sortCards(cards) {
 
 /* ---------- list math ---------- */
 const getList = id => db.lists.find(l => l.id === id);
-function itemsOf(list, card) {
+/* printings you said are not part of your set are left out */
+const hidV = (list, c, v) => !!list.hidden[c.id + '|' + v];
+function itemsOf(list, card) { return allItemsOf(list, card).filter(v => !hidV(list, card, v)); }
+function allItemsOf(list, card) {
   const base = list.variants ? vsort([...card.variants, ...extrasFor(list, card)]) : ['any'], inc = list.inc;
   if (!inc || !inc.eu || !inc.eu.length || (card.set.lang || 'en') !== 'en' || card.dex) return base;
   const out = inc.langs.includes('en') || list.kind === 'set' ? base.slice() : [];
@@ -1061,8 +1065,8 @@ function renderList() {
   drawCards(list);
 }
 function visible(list, c) {
-  const hid = !!list.hidden[c.id], st = cardState(list, c);
-  if (filter === 'hidden') { if (!hid) return false; }
+  const hid = !!list.hidden[c.id];
+  if (filter === 'hidden') { if (!hid && !allItemsOf(list, c).some(v => hidV(list, c, v))) return false; }
   else if (hid) return false;
   if (query) { const q = clean(query); const hay = clean([c.set.name, c.set.series, c.num, c.rarity, c.name, c.set.date && c.set.date.slice(0,4), c.pick && c.pick.set, c.dex && pad3(c.dex), LSHORT[c.set.lang || 'en'], LNAME[c.set.lang || 'en'], c.cameo ? 'cameo' : ''].join(' ')); if (!q.split(' ').every(w => hay.includes(w))) return false; }
   return true;
@@ -1072,14 +1076,14 @@ function drawCards(list) {
   const groups = new Map();
   for (const c of list.cards) {
     if (!visible(list, c)) continue;
-    const vs = list.hidden[c.id] ? [null] : itemsOf(list, c).filter(v => filter === 'all' || (filter === 'need' ? !isOwned(list, c, v) : isOwned(list, c, v)));
+    const vs = list.hidden[c.id] ? [null] : filter === 'hidden' ? allItemsOf(list, c).filter(v => hidV(list, c, v)) : itemsOf(list, c).filter(v => filter === 'all' || (filter === 'need' ? !isOwned(list, c, v) : isOwned(list, c, v)));
     if (!vs.length) continue;
     if (!groups.has(c.set.id)) groups.set(c.set.id, []);
     vs.forEach(v => groups.get(c.set.id).push([c, v]));
   }
   if (!groups.size) {
     const msg = { need: ['Nothing left to find', 'You own everything on this list. Nice work!'], owned: ['Nothing owned yet', 'Tap Mark owned on a card to tick it off.'],
-      hidden: ['No hidden cards', 'Cards you remove from this set show up here so you can restore them.'], all: ['No cards', ''] }[filter];
+      hidden: ['No hidden cards', 'Cards and printings you remove from this set show up here so you can restore them.'], all: ['No cards', ''] }[filter];
     if (!list.cards.length) { box.innerHTML = `<div class="panel empty" style="margin-top:16px"><b>This list is empty</b>Tap Add cards to search for cards or add one by hand.</div>`; return; }
     box.innerHTML = query ? `<div class="panel empty" style="margin-top:16px"><b>No matches</b>Nothing matches “${esc(query)}”.</div>` : `<div class="panel empty" style="margin-top:16px"><b>${msg[0]}</b>${msg[1]}</div>`;
     return;
@@ -1095,17 +1099,19 @@ function drawCards(list) {
       <div class="grid">${items.map(([c, v]) => itemHtml(list, c, v)).join('')}</div></section>`;
   }).join('');
   box.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => toggle(list, b.dataset.card, b.dataset.chip));
-  box.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => detail(list, b.dataset.detail));
+  box.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => detail(list, b.dataset.detail, b.dataset.v));
+  box.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => { delete list.hidden[b.dataset.restore + '|' + b.dataset.v]; save(); drawCards(list); updateSum(list); toast('Restored'); });
 }
 function itemHtml(list, c, v) {
   const own = v !== null && isOwned(list, c, v), label = v === null || v === 'any' ? '' : vlabel(v, c), pr = v === null ? null : priceOf(c, v);
   return `<article class="card ${own ? 'complete' : ''}">
-    <button class="art" data-detail="${esc(c.id)}" aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"')}<span class="no" ${pics(c).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
+    <button class="art" data-detail="${esc(c.id)}"${v !== null ? ` data-v="${esc(v)}"` : ''} aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"')}<span class="no" ${pics(c).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
     <div class="nm">${esc(c.name)}</div>
     <div class="meta">${esc(metaText(c))}</div>
     ${c.cameo ? `<div class="meta cam">Cameo${c.cameoNote ? ': ' + esc(c.cameoNote) : ''}</div>` : ''}
     ${label || pr != null ? `<div class="pv"><span>${esc(label)}</span>${pr != null ? `<b>${esc(money(pr))}</b>` : ''}</div>` : ''}
     ${v === null ? `<button class="btn small alt own" data-detail="${esc(c.id)}">Restore…</button>` :
+      hidV(list, c, v) ? `<button class="btn small alt own" data-restore="${esc(c.id)}" data-v="${esc(v)}">Restore</button>` :
       `<button class="own" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${own}">${own ? 'Owned' : 'Mark owned'}</button>`}
   </article>`;
 }
@@ -1140,9 +1146,11 @@ function updateSum(list) {
   const b = app.querySelector('#sumBar'); b.className = 'bar ' + (s.need ? '' : 'done'); b.firstElementChild.style.width = s.pct + '%';
   const vn = app.querySelector('#valN'); if (vn) vn.textContent = valueLine(list);
 }
-function detail(list, cid) {
+function detail(list, cid, pv) {
   const c = list.cards.find(x => x.id === cid); if (!c) return;
   const hid = !!list.hidden[c.id], removable = list.kind === 'custom' || c.manual;
+  /* the printing whose tile was tapped: "Not part of my set" then hides just that printing */
+  const one = pv && pv !== 'any' && pv !== 'card' && !hid && allItemsOf(list, c).length > 1 ? pv : null, oneHid = one && hidV(list, c, one);
   const where = c.dex ? metaText(c) : [c.set.name !== 'Added by hand' && c.set.name, [c.set.series, c.set.date].filter(Boolean).join(', '), numText(c), c.rarity].filter(Boolean).join(' · ');
   sheet(`${pics(c, true).length ? imgTag(c, true, 'class="lg"') : '<p>No picture found for this card yet.</p>'}
     <h3>${esc(c.name)}</h3>
@@ -1165,9 +1173,13 @@ function detail(list, cid) {
       ${vsort([...VORDER.filter(k => !OLDV[k]), ...c.variants, ...(c.extra || [])]).map(k => `<label class="opt"><input type="checkbox" data-v="${esc(k)}" ${c.variants.includes(k) ? 'checked' : ''}> ${esc(vlabel(k, c))}</label>`).join('')}
       <div class="add" style="margin-top:8px"><input type="text" id="xvI" placeholder="Another version, e.g. Poké Ball Reverse Holo"><button class="btn small alt" id="xvB">Add</button></div></div>`}
     <div class="row">${removable ? '<button class="btn danger" id="rmB">Remove from list</button>'
-      : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn alt" id="doneB">Done</button></div>`,
+      : one ? `<button class="btn ${oneHid ? '' : 'danger'}" id="hideV">${oneHid ? 'Restore ' + esc(vlabel(one, c)) : 'Not part of my set: ' + esc(vlabel(one, c)) + ' only'}</button>`
+      : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn alt" id="doneB">Done</button></div>
+    ${one && !removable ? `<div class="row" style="margin-top:8px"><button class="btn small alt" id="hideB">Hide every printing of this card</button></div>` : ''}`,
   el => {
-    const redo = msg => { save(); drawCards(list); updateSum(list); detail(list, cid); if (msg) toast(msg); };
+    const redo = msg => { save(); drawCards(list); updateSum(list); detail(list, cid, pv); if (msg) toast(msg); };
+    const hv = el.querySelector('#hideV');
+    if (hv) hv.onclick = () => { const k = c.id + '|' + one; if (oneHid) delete list.hidden[k]; else { list.hidden[k] = true; delete list.owned[k]; } save(); closeSheet(); drawCards(list); updateSum(list); toast(oneHid ? 'Restored' : vlabel(one, c) + ' removed from this list. Find it under Hidden.'); };
     el.querySelectorAll('[data-v]').forEach(i => i.onchange = () => {
       const v = [...el.querySelectorAll('[data-v]:checked')].map(x => x.dataset.v);
       if (!v.length) { i.checked = true; return toast('Keep at least one version.'); }
@@ -1176,7 +1188,7 @@ function detail(list, cid) {
       save(); drawCards(list); updateSum(list);
     });
     const hb = el.querySelector('#hideB');
-    if (hb) hb.onclick = () => { if (hid) delete list.hidden[c.id]; else list.hidden[c.id] = true; save(); closeSheet(); drawCards(list); updateSum(list); toast(hid ? 'Restored' : 'Removed from this list. Find it under Hidden.'); };
+    if (hb) hb.onclick = () => { if (hid) delete list.hidden[c.id]; else { list.hidden[c.id] = true; Object.keys(list.hidden).forEach(k => { if (k.startsWith(c.id + '|')) delete list.hidden[k]; }); } save(); closeSheet(); drawCards(list); updateSum(list); toast(hid ? 'Restored' : 'Removed from this list. Find it under Hidden.'); };
     const rm = el.querySelector('#rmB');
     if (rm) rm.onclick = async () => {
       if (!(await ask(`Remove ${c.name} from this list?`, 'Remove'))) return detail(list, cid);
