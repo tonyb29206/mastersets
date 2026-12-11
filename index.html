@@ -95,6 +95,12 @@ select{height:46px;border:1px solid var(--line);border-radius:12px;background:va
 .pk:disabled{opacity:.55}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .seg.kinds button{font-size:14px;padding:0 4px}
+.card .pv{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:14px;font-weight:700;line-height:1.25}
+.card .pv span{min-width:0;overflow-wrap:anywhere}
+.card .pv b{white-space:nowrap;flex:none}
+.card .own{margin-top:auto;width:100%;min-height:42px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);font-weight:700;font-size:14px}
+.card .own[aria-pressed=true]{background:var(--own);border-color:var(--own);color:#fff}
+.card .art .tick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;background:var(--own);color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .chip .pr{font-weight:400;opacity:.8;margin-left:2px}
 .val{grid-column:1/-1;font-size:15px;color:var(--mute);margin-top:2px}
 .ptab{width:100%;border-collapse:collapse;font-size:15px}.ptab td{padding:6px 0;border-bottom:1px solid var(--line)}.ptab .num{text-align:right;font-weight:700;white-space:nowrap}
@@ -1052,34 +1058,50 @@ function visible(list, c) {
   const hid = !!list.hidden[c.id], st = cardState(list, c);
   if (filter === 'hidden') { if (!hid) return false; }
   else if (hid) return false;
-  else if (filter === 'need' && st.got >= st.total) return false;
-  else if (filter === 'owned' && st.got === 0) return false;
   if (query) { const q = clean(query); const hay = clean([c.set.name, c.set.series, c.num, c.rarity, c.name, c.set.date && c.set.date.slice(0,4), c.pick && c.pick.set, c.dex && pad3(c.dex), LSHORT[c.set.lang || 'en'], LNAME[c.set.lang || 'en'], c.cameo ? 'cameo' : ''].join(' ')); if (!q.split(' ').every(w => hay.includes(w))) return false; }
   return true;
 }
 function drawCards(list) {
   const box = app.querySelector('#cards'); if (!box) return;
   const groups = new Map();
-  for (const c of list.cards) if (visible(list, c)) { if (!groups.has(c.set.id)) groups.set(c.set.id, []); groups.get(c.set.id).push(c); }
+  for (const c of list.cards) {
+    if (!visible(list, c)) continue;
+    const vs = list.hidden[c.id] ? [null] : itemsOf(list, c).filter(v => filter === 'all' || (filter === 'need' ? !isOwned(list, c, v) : isOwned(list, c, v)));
+    if (!vs.length) continue;
+    if (!groups.has(c.set.id)) groups.set(c.set.id, []);
+    vs.forEach(v => groups.get(c.set.id).push([c, v]));
+  }
   if (!groups.size) {
-    const msg = { need: ['Nothing left to find', 'You own everything on this list. Nice work!'], owned: ['Nothing owned yet', 'Tap a version chip on a card to mark it owned.'],
+    const msg = { need: ['Nothing left to find', 'You own everything on this list. Nice work!'], owned: ['Nothing owned yet', 'Tap Mark owned on a card to tick it off.'],
       hidden: ['No hidden cards', 'Cards you remove from this set show up here so you can restore them.'], all: ['No cards', ''] }[filter];
     if (!list.cards.length) { box.innerHTML = `<div class="panel empty" style="margin-top:16px"><b>This list is empty</b>Tap Add cards to search for cards or add one by hand.</div>`; return; }
     box.innerHTML = query ? `<div class="panel empty" style="margin-top:16px"><b>No matches</b>Nothing matches “${esc(query)}”.</div>` : `<div class="panel empty" style="margin-top:16px"><b>${msg[0]}</b>${msg[1]}</div>`;
     return;
   }
   if (sortMode !== 'set') {
-    const all = [...groups.values()].flat().map(c => [c, cardTop(list, c)]).sort((a, b) => sortMode === 'hi' ? b[1] - a[1] : (a[1] < 0) - (b[1] < 0) || a[1] - b[1]);
+    const all = [...groups.values()].flat().map(([c, v]) => [c, v, v === null ? -1 : (priceOf(c, v) ?? -1)]).sort((a, b) => sortMode === 'hi' ? b[2] - a[2] : (a[2] < 0) - (b[2] < 0) || a[2] - b[2]);
     box.innerHTML = `<section class="set"><header><h3>${sortMode === 'hi' ? 'Most valuable first' : 'Cheapest first'}</h3><span>${all.length} cards</span></header>
-      <div class="grid">${all.map(([c]) => cardHtml(list, c)).join('')}</div></section>`;
-  } else box.innerHTML = [...groups.values()].map(cards => {
-    const set = cards[0].set; let gt = 0, gg = 0;
+      <div class="grid">${all.map(([c, v]) => itemHtml(list, c, v)).join('')}</div></section>`;
+  } else box.innerHTML = [...groups.values()].map(items => {
+    const set = items[0][0].set; let gt = 0, gg = 0;
     list.cards.forEach(c => { if (c.set.id === set.id && !list.hidden[c.id]) { const s = cardState(list, c); gt += s.total; gg += s.got; } });
     return `<section class="set"><header><h3>${esc(set.name)}</h3><span>${esc([set.series, /^\d{4}/.test(set.date || '') ? set.date.slice(0,4) : ''].filter(Boolean).concat(gg + '/' + gt).join(' · '))}</span></header>
-      <div class="grid">${cards.map(c => cardHtml(list, c)).join('')}</div></section>`;
+      <div class="grid">${items.map(([c, v]) => itemHtml(list, c, v)).join('')}</div></section>`;
   }).join('');
   box.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => toggle(list, b.dataset.card, b.dataset.chip));
   box.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => detail(list, b.dataset.detail));
+}
+function itemHtml(list, c, v) {
+  const own = v !== null && isOwned(list, c, v), label = v === null || v === 'any' ? '' : vlabel(v, c), pr = v === null ? null : priceOf(c, v);
+  return `<article class="card ${own ? 'complete' : ''}">
+    <button class="art" data-detail="${esc(c.id)}" aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"')}<span class="no" ${pics(c).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
+    <div class="nm">${esc(c.name)}</div>
+    <div class="meta">${esc(metaText(c))}</div>
+    ${c.cameo ? `<div class="meta cam">Cameo${c.cameoNote ? ': ' + esc(c.cameoNote) : ''}</div>` : ''}
+    ${label || pr != null ? `<div class="pv"><span>${esc(label)}</span>${pr != null ? `<b>${esc(money(pr))}</b>` : ''}</div>` : ''}
+    ${v === null ? `<button class="btn small alt own" data-detail="${esc(c.id)}">Restore…</button>` :
+      `<button class="own" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${own}">${own ? 'Owned' : 'Mark owned'}</button>`}
+  </article>`;
 }
 function cardHtml(list, c) {
   const st = cardState(list, c);
