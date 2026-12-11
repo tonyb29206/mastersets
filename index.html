@@ -461,13 +461,18 @@ const LANGS = [['en', 'English'], ['ja', 'Japanese'], ['zh-tw', 'Chinese (Tradit
 const EU = [['fr', 'French', 'f'], ['de', 'German', 'd'], ['it', 'Italian', 'i'], ['es', 'Spanish', 's'], ['pt', 'Portuguese', 'p']];
 const LNAME = Object.fromEntries([...LANGS, ...EU.map(x => [x[0], x[1]])]);
 const LSHORT = { en: 'EN', ja: 'JP', 'zh-tw': 'TC', 'zh-cn': 'SC', ko: 'KR', th: 'TH', id: 'ID', fr: 'FR', de: 'DE', it: 'IT', es: 'ES', pt: 'PT' };
-const defInc = () => ({ cats: { main: 1, promo: 1, kit: 1, stamp: 1, misc: 1, wcd: 0, energy: 0 }, regional: true, langs: ['en'], eu: [], xs: 0, xe: 0 });
+const defInc = () => ({ cats: { main: 1, promo: 1, kit: 1, stamp: 1, misc: 1, wcd: 0, energy: 0 }, regional: true, langs: ['en'], eu: [], xs: 0, xe: 0, xx: 1 });
 /* extra printings: stamped versions vs error / misprint versions (jumbos are never included) */
 const XERR = /error|missing|misprint|no holo|miscut|crimp|wrong|upside|shifted|no e reader|no ereader|without/i;
 function extrasFor(list, card) {
-  const inc = list.inc; if (!inc || (!inc.xs && !inc.xe) || !card.extra || !card.extra.length) return [];
-  return card.extra.filter(k => !/jumbo/i.test(k) && (XERR.test(k) ? inc.xe : inc.xs));
+  if (!card.extra || !card.extra.length || (list.kind && list.kind !== 'master' && list.kind !== 'set')) return [];
+  const inc = list.inc || {}, xx = inc.xx !== 0;
+  return card.extra.filter(k => !/jumbo/i.test(k) && (XERR.test(k) ? inc.xe : (xx && isExclusive(k)) || inc.xs));
 }
+/* store, event and product exclusives of a set card (Build-A-Bear, Pokémon Center, Best Buy, prerelease, league, calendars…):
+   real retail printings, so master sets include them unless switched off. Staff and tournament stamps stay under "Stamped". */
+const EXCL = /build.?a.?bear|pok[eé]mon center|best buy|costco|gamestop|eb games|toys ?r ?us|target|walmart|sam'?s club|library|premium collection|collection promo|pok[eé] ?day|pok[eé]mon day|calendar|snowflake|prerelease|league|exclusive|mcdonald|general mills|stamped|blue border|player rewards?|professor program|what'?s your favorite|set logo stamp/i;
+const isExclusive = k => EXCL.test(k) && !/staff|jumbo|finalist|top (sixteen|thirty|16|32|eight|8)|winner|championship/i.test(k);
 const PLAIN = new Set(['normal', 'holofoil', 'reverseHolofoil', '1stEditionNormal', '1stEditionHolofoil']);
 const incOf = list => list.inc || (list.inc = defInc());
 const REGIONAL = /\b(alolan|galarian|hisuian|paldean)\b/i;
@@ -481,12 +486,14 @@ function allowed(list, c) {
 }
 function incHtml(inc, kind) {
   const box = (attr, on, label) => `<label class="opt"><input type="checkbox" ${attr} ${on ? 'checked' : ''}> ${esc(label)}</label>`;
-  if (kind === 'set') return `<div class="field"><span>Extra printings</span>${box('data-xs', inc.xs, 'Stamped printings (set logo, prerelease, staff, league…)')}${box('data-xe', inc.xe, 'Error & misprint printings')}</div>
+  const xxBox = box('data-xx', inc.xx !== 0, 'Store & event exclusives (Build-A-Bear, Pokémon Center, Best Buy, prerelease, league…)');
+  if (kind === 'set') return `<div class="field"><span>Extra printings</span>${xxBox}${box('data-xs', inc.xs, 'All other stamps too (staff, tournament, Worlds decks…)')}${box('data-xe', inc.xe, 'Error & misprint printings')}</div>
     <div class="field"><span>Also track these language printings (extra buttons on each card)</span>
     <div class="cols">${EU.map(([k, n]) => box(`data-eu="${k}"`, inc.eu.includes(k), n)).join('')}</div></div>`;
   return `<div class="field"><span>Card types</span>${CATS.map(([k, n]) => box(`data-cat="${k}"`, inc.cats[k], n)).join('')}
       ${box('data-reg', inc.regional, 'Regional forms (Alolan, Galarian, Hisuian, Paldean)')}
-      ${box('data-xs', inc.xs, 'Stamped printings (set logo, prerelease, staff, league…)')}
+      ${xxBox}
+      ${box('data-xs', inc.xs, 'All other stamps too (staff, tournament, Worlds decks…)')}
       ${box('data-xe', inc.xe, 'Error & misprint printings')}</div>
     <div class="field"><span>Languages: separate cards</span><div class="cols">${LANGS.map(([k, n]) => box(`data-lang="${k}"`, inc.langs.includes(k), n)).join('')}</div></div>
     <div class="field"><span>Languages: extra printings of English cards</span><div class="cols">${EU.map(([k, n]) => box(`data-eu="${k}"`, inc.eu.includes(k), n)).join('')}</div></div>`;
@@ -496,6 +503,7 @@ function readInc(el, base) {
   el.querySelectorAll('[data-cat]').forEach(i => inc.cats[i.dataset.cat] = i.checked ? 1 : 0);
   const reg = el.querySelector('[data-reg]'); if (reg) inc.regional = reg.checked;
   const xs = el.querySelector('[data-xs]'); if (xs) inc.xs = xs.checked ? 1 : 0;
+  const xx = el.querySelector('[data-xx]'); if (xx) inc.xx = xx.checked ? 1 : 0;
   const xe = el.querySelector('[data-xe]'); if (xe) inc.xe = xe.checked ? 1 : 0;
   if (el.querySelector('[data-lang]')) inc.langs = [...el.querySelectorAll('[data-lang]:checked')].map(i => i.dataset.lang);
   if (el.querySelector('[data-eu]')) inc.eu = [...el.querySelectorAll('[data-eu]:checked')].map(i => i.dataset.eu);
