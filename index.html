@@ -79,7 +79,9 @@ h2{font-size:20px;margin:24px 2px 10px;font-weight:700}
 .set header span{color:var(--mute);font-size:14px;white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 @media(max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px;position:relative}
+.card .xb{position:absolute;top:13px;right:13px;width:30px;height:30px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:20px;line-height:1;display:grid;place-items:center;padding:0;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.card .xb:active{background:var(--red)}
 .card.complete{border-color:var(--own)}
 .card .art{border:0;padding:0;background:var(--chip);border-radius:8px;aspect-ratio:63/88;overflow:hidden;width:100%;position:relative}
 .card .art img{width:100%;height:100%;object-fit:cover;display:block}
@@ -104,7 +106,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .card .pv b{white-space:nowrap;flex:none}
 .card .own{margin-top:auto;width:100%;min-height:42px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);font-weight:700;font-size:14px}
 .card .own[aria-pressed=true]{background:var(--own);border-color:var(--own);color:#fff}
-.card .art .tick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;background:var(--own);color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.card .art .tick{position:absolute;top:6px;left:6px;width:28px;height:28px;border-radius:50%;background:var(--own);color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .chip .pr{font-weight:400;opacity:.8;margin-left:2px}
 .val{grid-column:1/-1;font-size:15px;color:var(--mute);margin-top:2px}
 .ptab{width:100%;border-collapse:collapse;font-size:15px}.ptab td{padding:6px 0;border-bottom:1px solid var(--line)}.ptab .num{text-align:right;font-weight:700;white-space:nowrap}
@@ -1164,12 +1166,25 @@ function drawCards(list) {
   }).join('');
   box.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => toggle(list, b.dataset.card, b.dataset.chip));
   box.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => detail(list, b.dataset.detail, b.dataset.v));
+  box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => quickHide(list, b.dataset.x, b.dataset.v));
   box.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => { delete list.hidden[b.dataset.restore + '|' + b.dataset.v]; save(); drawCards(list); updateSum(list); toast('Restored'); });
+}
+/* the × on a tile: this printing is not part of my set (the whole card when it has only one printing), with Undo */
+function quickHide(list, cid, v) {
+  const c = list.cards.find(x => x.id === cid); if (!c) return;
+  const one = v && v !== 'any' && v !== 'card' && allItemsOf(list, c).length > 1;
+  const key = one ? c.id + '|' + v : c.id, wasOwned = list.owned[c.id + '|' + v];
+  list.hidden[key] = true; if (one) delete list.owned[key];
+  save(); drawCards(list); updateSum(list);
+  toast(`${one ? c.name + ' · ' + vlabel(v, c) : c.name} removed. Find it under Hidden.`, { label: 'Undo', fn: () => {
+    delete list.hidden[key]; if (one && wasOwned) list.owned[key] = true; save(); drawCards(list); updateSum(list);
+  } });
 }
 function itemHtml(list, c, v) {
   const own = v !== null && isOwned(list, c, v), label = v === null || v === 'any' ? '' : vlabel(v, c), pr = v === null ? null : priceOf(c, v);
   return `<article class="card ${own ? 'complete' : ''}">
     <button class="art" data-detail="${esc(c.id)}"${v !== null ? ` data-v="${esc(v)}"` : ''} aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"', v)}<span class="no" ${pics(c, false, v).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
+    ${v !== null && !hidV(list, c, v) ? `<button class="xb" data-x="${esc(c.id)}" data-v="${esc(v)}" aria-label="Not part of my set: ${esc(c.name)}${label ? ' ' + esc(label) : ''}">×</button>` : ''}
     <div class="nm">${esc(c.name)}</div>
     <div class="meta">${esc(metaText(c))}</div>
     ${c.cameo ? `<div class="meta cam">Cameo${c.cameoNote ? ': ' + esc(c.cameoNote) : ''}</div>` : ''}

@@ -1,7 +1,7 @@
 /* Master Sets offline helper.
    Keeps the app (index.html) and its card data (cards.json) on the phone so it opens without internet,
    and serves card pictures that were saved with "Save pictures offline". */
-const APP = 'ms-app-v20';
+const APP = 'ms-app-v21';
 const PICS = 'ms-pics';
 const SHELL = ['./', './index.html', './cards.json', './jspdf.umd.min.js'];
 
