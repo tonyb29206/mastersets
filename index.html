@@ -560,6 +560,7 @@ function syncList(list) {
     const cur = findCurrent(o); if (!cur) return o;
     const n = copyCard(cur);
     if (o.photo) n.photo = o.photo;
+    if (o.vphotos) n.vphotos = Object.fromEntries(Object.entries(o.vphotos).map(([k, u]) => [n.variants.includes(k) || (n.extra || []).includes(k) ? k : renamedV(n, k), u]));
     if (o.cameo) { n.cameo = true; n.cameoNote = o.cameoNote || ''; }
     n.imgs.push(...(o.imgs || []), ...[o.img].filter(Boolean)); n.lgs.push(...(o.lgs || []), ...[o.lg].filter(Boolean));
     n.imgs = [...new Set(n.imgs)]; n.lgs = [...new Set(n.lgs)];
@@ -626,12 +627,14 @@ function syncAll() {
 }
 function ptcgPics() { return { s: [], l: [] }; }
 /* every picture to try for a card, best first */
-function pics(c, big) {
-  const a = [c.photo, ...((big ? c.lgs : c.imgs) || []), ...((big ? c.imgs : c.lgs) || []), big ? c.lg : c.img, big ? c.img : c.lg];
+/* v: a printing. A picture you added for one printing shows only on that printing's tile */
+const ownPic = (c, v) => (v && c.vphotos && c.vphotos[v]) || c.photo;
+function pics(c, big, v) {
+  const a = [ownPic(c, v), ...((big ? c.lgs : c.imgs) || []), ...((big ? c.imgs : c.lgs) || []), big ? c.lg : c.img, big ? c.img : c.lg];
   return [...new Set(a.filter(Boolean))];
 }
-function imgTag(c, big, extra = '') {
-  const p = pics(c, big); if (!p.length) return '';
+function imgTag(c, big, extra = '', v) {
+  const p = pics(c, big, v); if (!p.length) return '';
   return `<img src="${esc(p[0])}" data-alt="${esc(p.slice(1).join(' '))}" alt="" ${extra}>`;
 }
 /* when a picture fails, try the next source; when all fail, remove it so the name placeholder shows */
@@ -1166,7 +1169,7 @@ function drawCards(list) {
 function itemHtml(list, c, v) {
   const own = v !== null && isOwned(list, c, v), label = v === null || v === 'any' ? '' : vlabel(v, c), pr = v === null ? null : priceOf(c, v);
   return `<article class="card ${own ? 'complete' : ''}">
-    <button class="art" data-detail="${esc(c.id)}"${v !== null ? ` data-v="${esc(v)}"` : ''} aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"')}<span class="no" ${pics(c).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
+    <button class="art" data-detail="${esc(c.id)}"${v !== null ? ` data-v="${esc(v)}"` : ''} aria-label="Details for ${esc(c.name)} ${esc(c.num)}">${imgTag(c, false, 'loading="lazy" decoding="async"', v)}<span class="no" ${pics(c, false, v).length ? 'style="z-index:-1"' : ''}>${esc(c.name)}</span>${own ? '<span class="tick" aria-hidden="true">✓</span>' : ''}</button>
     <div class="nm">${esc(c.name)}</div>
     <div class="meta">${esc(metaText(c))}</div>
     ${c.cameo ? `<div class="meta cam">Cameo${c.cameoNote ? ': ' + esc(c.cameoNote) : ''}</div>` : ''}
@@ -1213,7 +1216,9 @@ function detail(list, cid, pv) {
   /* the printing whose tile was tapped: "Not part of my set" then hides just that printing */
   const one = pv && pv !== 'any' && pv !== 'card' && !hid && allItemsOf(list, c).length > 1 ? pv : null, oneHid = one && hidV(list, c, one);
   const where = c.dex ? metaText(c) : [c.set.name !== 'Added by hand' && c.set.name, [c.set.series, c.set.date].filter(Boolean).join(', '), numText(c), c.rarity].filter(Boolean).join(' · ');
-  sheet(`${pics(c, true).length ? imgTag(c, true, 'class="lg"') : '<p>No picture found for this card yet.</p>'}
+  const pv0 = pv && pv !== 'any' && pv !== 'card' && allItemsOf(list, c).length > 1 ? pv : null;      /* pictures: per printing */
+  const mine = pv0 ? (c.vphotos && c.vphotos[pv0]) || null : c.photo;
+  sheet(`${pics(c, true, pv0).length ? imgTag(c, true, 'class="lg"', pv0) : '<p>No picture found for this card yet.</p>'}
     <h3>${esc(c.name)}</h3>
     <p>${esc(where)}</p>
     ${priceBlock(list, c)}
@@ -1224,8 +1229,8 @@ function detail(list, cid, pv) {
         <button class="btn small alt" id="paB">Paste picture</button>
       </div>
       <div class="row" style="margin-top:8px">
-        <button class="btn small alt" id="phB">${c.photo ? 'Replace with a photo' : 'Use my own photo'}</button>
-        ${c.photo ? '<button class="btn small alt" id="phX">Remove my picture</button>' : ''}
+        <button class="btn small alt" id="phB">${mine ? 'Replace with a photo' : 'Use my own photo'}</button>
+        ${mine || (pv0 && c.photo) ? '<button class="btn small alt" id="phX">Remove my picture</button>' : ''}
       </div>
       <p style="font-size:14px">In Google Images, press and hold a picture and tap Copy, then come back and tap Paste picture. Or tap Save to Photos and use “Use my own photo”.</p>
     </div>
@@ -1265,9 +1270,11 @@ function detail(list, cid, pv) {
     const pk = el.querySelector('#pkB'); if (pk) pk.onclick = () => pickForSlot(list, c);
     const px = el.querySelector('#pkX'); if (px) px.onclick = () => { delete c.pick; c.imgs = [c.art]; c.lgs = [c.art]; redo(); };
     const f = el.querySelector('#phF');
+    const setPic = u => { if (pv0) (c.vphotos || (c.vphotos = {}))[pv0] = u; else c.photo = u; };
+    const picMsg = pv0 ? 'Picture saved for ' + vlabel(pv0, c) : 'Picture saved for this card';
     el.querySelector('#phB').onclick = () => f.click();
     f.onchange = async () => {
-      try { c.photo = await shrink(f.files[0]); redo('Picture saved for this card'); }
+      try { setPic(await shrink(f.files[0])); redo(picMsg); }
       catch (e) { toast('Could not use that picture.'); }
     };
     el.querySelector('#paB').onclick = async () => {
@@ -1275,20 +1282,20 @@ function detail(list, cid, pv) {
         if (navigator.clipboard && navigator.clipboard.read) {
           for (const it of await navigator.clipboard.read()) {
             const t = it.types.find(x => x.startsWith('image/'));
-            if (t) { c.photo = await shrink(await it.getType(t)); return redo('Picture saved for this card'); }
+            if (t) { setPic(await shrink(await it.getType(t))); return redo(picMsg); }
             if (it.types.includes('text/plain')) {
               const u = (await (await it.getType('text/plain')).text()).trim();
-              if (/^https?:\/\/\S+$/i.test(u)) { c.photo = u; return redo('Picture link saved for this card'); }
+              if (/^https?:\/\/\S+$/i.test(u)) { setPic(u); return redo(picMsg); }
             }
           }
         } else if (navigator.clipboard && navigator.clipboard.readText) {
           const u = (await navigator.clipboard.readText()).trim();
-          if (/^https?:\/\/\S+$/i.test(u)) { c.photo = u; return redo('Picture link saved for this card'); }
+          if (/^https?:\/\/\S+$/i.test(u)) { setPic(u); return redo(picMsg); }
         }
         toast('No picture found to paste. In Google Images, press and hold a picture and tap Copy first.');
       } catch (e) { toast('Pasting was blocked. Save the picture to Photos, then use “Use my own photo”.'); }
     };
-    const x = el.querySelector('#phX'); if (x) x.onclick = () => { delete c.photo; redo(); };
+    const x = el.querySelector('#phX'); if (x) x.onclick = () => { if (pv0 && c.vphotos && c.vphotos[pv0]) delete c.vphotos[pv0]; else delete c.photo; redo(); };
   });
 }
 /* resize a photo to card thumbnail size so it fits in the phone's storage */
@@ -1424,8 +1431,8 @@ async function checklistPDF(list, mode) {
   return doc;
 }
 /* a card picture as JPEG data for the PDF (pictures from servers that block this are skipped) */
-function pdfPic(c, look) {
-  const urls = pics(c, true);
+function pdfPic(c, look, v) {
+  const urls = pics(c, true, v);
   return new Promise(res => {
     let i = 0;
     const next = () => {
@@ -1458,7 +1465,7 @@ async function binderPDF(list, mode, look, onProg) {
   const r = rows(list, mode), CW = 63, CH = 88, X0 = (215.9 - 3 * CW) / 2, Y0 = (279.4 - 3 * CH) / 2;
   let missing = 0, done = 0;
   const imgs = new Array(r.length);
-  if (look !== 'text') await pool(r.map((x, i) => i), 4, async i => { imgs[i] = await pdfPic(r[i].c, look); if (!imgs[i]) missing++; onProg && onProg(++done, r.length); });
+  if (look !== 'text') await pool(r.map((x, i) => i), 4, async i => { imgs[i] = await pdfPic(r[i].c, look, r[i].v); if (!imgs[i]) missing++; onProg && onProg(++done, r.length); });
   r.forEach((x, i) => {
     if (i && i % 9 === 0) doc.addPage();
     const k = i % 9, x0 = X0 + (k % 3) * CW, y0 = Y0 + Math.floor(k / 3) * CH, c = x.c;
@@ -1612,8 +1619,8 @@ function buildBinder(list, mode, look) {
   const pr = document.getElementById('print'); pr.className = 'binder look-' + look;
   pr.innerHTML = pages.map(pg => `<div class="bpage">${pg.map(x => {
     const v = x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, x.c);
-    const src = look !== 'text' && pics(x.c, true).length;
-    return `<div class="ph${src ? '' : ' txt'}">${src ? imgTag(x.c, true) : ''}
+    const src = look !== 'text' && pics(x.c, true, x.v).length;
+    return `<div class="ph${src ? '' : ' txt'}">${src ? imgTag(x.c, true, '', x.v) : ''}
       <div class="lab"><b>${esc(shown(x.c))}</b><span>${esc(setLine(x.c))}</span>${v ? `<em>${esc(v)}</em>` : ''}${look === 'text' && x.c.rarity ? `<span>${esc(x.c.rarity)}</span>` : ''}${showPrices && priceOf(x.c, x.v) != null ? `<strong class="pz">${esc(money(priceOf(x.c, x.v)))}</strong>` : ''}</div></div>`;
   }).join('')}</div>`).join('');
   return r.length;
