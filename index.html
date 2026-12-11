@@ -161,6 +161,7 @@ details.inc input[type=checkbox],#incBox input[type=checkbox]{width:20px;height:
 #print .lab b{display:block;font-size:9pt}
 #print .lab span,#print .lab em{display:block}
 #print .lab em{font-style:normal;font-weight:700;color:#e3350d}
+#print .lab .pz{display:block;font-weight:700;color:#146e3c;font-size:8.5pt}
 #print .ph.txt{display:flex;align-items:center;justify-content:center}
 #print .ph.txt .lab{position:static;border:0;font-size:9pt}
 #print .ph.txt .lab b{font-size:13pt;margin-bottom:2mm}
@@ -918,6 +919,11 @@ const PKEYS = {
 };
 const PNORM = { normal: 'normal', holofoil: 'holofoil', reverseHolofoil: 'reverseholofoil', '1stEditionNormal': '1steditionnormal', '1stEditionHolofoil': '1steditionholofoil' };
 const money = n => n == null ? '' : '$' + (n >= 1000 ? Math.round(n).toLocaleString() : n.toFixed(2));
+/* when the prices were taken: the last "Update prices", or the weekly card data */
+function priceNote() {
+  const ts = Object.values(db.prices || {}).map(p => p.t || 0), t = ts.length ? Math.max(...ts) : (DATA ? Date.parse(DATA.built + 'T12:00:00') : 0);
+  return 'Prices: TCGplayer market' + (t ? ', as of ' + new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+}
 const priceId = c => c.dex ? (c.pick && c.pick.id) : (c.manual ? null : c.id);
 function bakedTp(c) {
   const id = priceId(c), src = c.dex ? (DATA && DATA.byId.get(id)) : (c.tpx ? c : DATA && DATA.byId.get(id));
@@ -1384,22 +1390,26 @@ async function binderPDF(list, mode, look, onProg) {
     if (i && i % 9 === 0) doc.addPage();
     const k = i % 9, x0 = X0 + (k % 3) * CW, y0 = Y0 + Math.floor(k / 3) * CH, c = x.c;
     const v = x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, c);
+    const pz = showPrices ? priceOf(c, x.v) : null;
     if (imgs[i]) {
       doc.addImage(imgs[i], 'JPEG', x0, y0, CW, CH, undefined, 'FAST');
-      const bh = v ? 13 : 10;
+      const bh = (v ? 13 : 10) + (pz != null ? 3.6 : 0);
       doc.setFillColor(255, 255, 255); doc.rect(x0, y0 + CH - bh, CW, bh, 'F');
       doc.setLineWidth(.3); doc.line(x0, y0 + CH - bh, x0 + CW, y0 + CH - bh);
       let ty = y0 + CH - bh + 4.2;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(fit(doc, shown(c), CW - 4), x0 + CW / 2, ty, { align: 'center' });
       ty += 3.6; doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.text(fit(doc, setLine(c), CW - 4), x0 + CW / 2, ty, { align: 'center' });
       if (v) { ty += 3.4; doc.setFont('helvetica', 'bold'); doc.setTextColor(227, 53, 13); doc.text(fit(doc, v, CW - 4), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
+      if (pz != null) { ty += 3.6; doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(20, 110, 60); doc.text(pdfText(money(pz)), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
     } else {
       let ty = y0 + CH / 2 - 4;
       doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(fit(doc, shown(c), CW - 6), x0 + CW / 2, ty, { align: 'center' });
       ty += 6; doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(fit(doc, setLine(c), CW - 6), x0 + CW / 2, ty, { align: 'center' });
       if (v) { ty += 4.5; doc.setFont('helvetica', 'bold'); doc.setTextColor(227, 53, 13); doc.text(fit(doc, v, CW - 6), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
       if (c.rarity && !c.dex) { ty += 4.5; doc.setFont('helvetica', 'normal'); doc.setTextColor(90); doc.text(fit(doc, c.rarity, CW - 6), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
+      if (pz != null) { ty += 5.5; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20, 110, 60); doc.text(pdfText(money(pz)), x0 + CW / 2, ty, { align: 'center' }); doc.setTextColor(0); }
     }
+    if (showPrices && (k === 8 || i === r.length - 1)) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(110); doc.text(pdfText(priceNote()), 215.9 / 2, 279.4 - 4, { align: 'center' }); doc.setTextColor(0); }
     doc.setDrawColor(140); doc.setLineWidth(.25); doc.setLineDashPattern([1.2, 1.2], 0); doc.rect(x0, y0, CW, CH, 'S'); doc.setLineDashPattern([], 0); doc.setDrawColor(0);
   });
   if (!r.length) { doc.setFontSize(14); doc.text('Nothing left to collect!', 20, 30); }
@@ -1435,7 +1445,7 @@ function printSheet(list) {
     <div class="field"><span>Which cards</span>
     <label class="opt"><input type="radio" name="pm" value="need" checked> Only cards I still need</label>
     <label class="opt"><input type="radio" name="pm" value="all"> Everything on the list</label></div>
-    <label class="opt"><input type="checkbox" id="prP" ${db.prices && Object.keys(db.prices).length ? 'checked' : ''}> Show prices on the checklist</label>
+    <label class="opt"><input type="checkbox" id="prP" ${db.printPrices === false ? '' : 'checked'}> Show current prices</label>
     <div class="field" id="lookF" hidden><span>Placeholder look</span>
     <label class="opt"><input type="radio" name="pl" value="faded" checked> Faded picture (saves ink)</label>
     <label class="opt"><input type="radio" name="pl" value="color"> Full colour picture</label>
@@ -1457,6 +1467,7 @@ function printSheet(list) {
     pdfB.onclick = async () => {
       if (made) { deliverPDF(made.doc, made.name); return; }
       showPrices = el.querySelector('#prP').checked;
+      if (db.printPrices !== showPrices) { db.printPrices = showPrices; save(); }
       const m = mode(), safe = list.name.replace(/[^\w\- ]+/g, '').trim() || 'list';
       pdfB.disabled = true; pdfB.textContent = 'Making PDF…';
       try {
@@ -1530,7 +1541,7 @@ function buildBinder(list, mode, look) {
     const v = x.v === 'any' || x.v === 'card' ? '' : vlabel(x.v, x.c);
     const src = look !== 'text' && pics(x.c, true).length;
     return `<div class="ph${src ? '' : ' txt'}">${src ? imgTag(x.c, true) : ''}
-      <div class="lab"><b>${esc(shown(x.c))}</b><span>${esc(setLine(x.c))}</span>${v ? `<em>${esc(v)}</em>` : ''}${look === 'text' && x.c.rarity ? `<span>${esc(x.c.rarity)}</span>` : ''}</div></div>`;
+      <div class="lab"><b>${esc(shown(x.c))}</b><span>${esc(setLine(x.c))}</span>${v ? `<em>${esc(v)}</em>` : ''}${look === 'text' && x.c.rarity ? `<span>${esc(x.c.rarity)}</span>` : ''}${showPrices && priceOf(x.c, x.v) != null ? `<strong class="pz">${esc(money(priceOf(x.c, x.v)))}</strong>` : ''}</div></div>`;
   }).join('')}</div>`).join('');
   return r.length;
 }
