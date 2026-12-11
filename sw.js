@@ -1,7 +1,7 @@
 /* Master Sets offline helper.
    Keeps the app (index.html) and its card data (cards.json) on the phone so it opens without internet,
    and serves card pictures that were saved with "Save pictures offline". */
-const APP = 'ms-app-v18';
+const APP = 'ms-app-v19';
 const PICS = 'ms-pics';
 const SHELL = ['./', './index.html', './cards.json', './jspdf.umd.min.js'];
 
@@ -22,18 +22,24 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  /* the app's own files: answer from the phone right away, refresh the stored copy in the background.
-     A new version you upload shows up the next time the app is opened. */
   if (url.origin === self.location.origin) {
+    const key = url.pathname.endsWith('/') ? './' : req;
+    const live = url.pathname.endsWith('/') || /\.(html|json)$/.test(url.pathname);
     e.respondWith(caches.open(APP).then(async cache => {
-      const key = url.pathname.endsWith('/') ? './' : req;
       const stored = await cache.match(key, { ignoreSearch: true });
-      const fresh = fetch(req).then(res => {
+      /* always ask GitHub for the newest copy (skipping the browser's own cache) and keep it for offline use */
+      const fresh = fetch(req, { cache: 'no-cache' }).then(res => {
         if (res.ok) cache.put(key, res.clone());
-        return res;
+        return res.ok ? res : null;
       }).catch(() => null);
-      if (stored) { e.waitUntil(fresh); return stored; }
-      return (await fresh) || cache.match('./index.html') || Response.error();
+      if (!stored) return (await fresh) || cache.match('./index.html') || Response.error();
+      if (!live) { e.waitUntil(fresh); return stored; }
+      /* the app and the card data: use the newest copy when there is internet (wait up to 4 seconds),
+         otherwise the copy saved on the phone */
+      const timeout = new Promise(r => setTimeout(() => r(null), 4000));
+      const got = await Promise.race([fresh, timeout]);
+      if (!got) e.waitUntil(fresh);
+      return got || stored;
     }));
     return;
   }

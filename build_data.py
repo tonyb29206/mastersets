@@ -651,6 +651,7 @@ if CAMEO_DIR and glob.glob(os.path.join(CAMEO_DIR, '*.csv')):
     cameo_map, cst = match_cameos(cameo_rows_from(sorted(glob.glob(os.path.join(CAMEO_DIR, '*.csv')))), sets, cards, dex)
     print('cameos:', {k: v for k, v in cst.items() if k != 'mismatch_examples'})
     for e in cst.get('mismatch_examples', []): print('   check:', e)
-out = {'v': max(s[3] for s in sets), 'built': __import__('datetime').date.today().isoformat(), 'sets': sets, 'cards': cards, 'dex': dex, 'cameos': cameo_map}
+out = {'v': max(s[3] for s in sets), 'built': __import__('datetime').date.today().isoformat(),
+       'at': __import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'sets': sets, 'cards': cards, 'dex': dex, 'cameos': cameo_map}
 json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(dict(stats), 'species', len(dex), 'KB', os.path.getsize(OUT) // 1024)

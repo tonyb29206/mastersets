@@ -280,7 +280,7 @@ function indexData(raw, extra) {
   });
   const byId = new Map(cards.map(c => [c.id, c])), byDex = new Map();
   cards.forEach(c => { if (c.dexKey) byDex.set(c.dexKey, c); c.search = ' ' + clean(c.name) + ' '; });
-  return { v: raw.v, built: raw.built, sets, cards, byId, byDex, dex: raw.dex };
+  return { v: raw.v, built: raw.built, at: raw.at || '', sets, cards, byId, byDex, dex: raw.dex };
 }
 async function loadData() {
   try {
@@ -614,8 +614,10 @@ function syncList(list) {
   sortCards(list.cards);
   return { added, moved };
 }
+const SYNC_RULES = 2;      /* bump when syncList learns new fixes, so existing lists get them */
 function syncAll() {
-  const ver = () => DATA.v + '|' + DATA.sets.length + '|' + DATA.cards.length + '|' + (DATA.cameos ? 'c' : '');
+  /* re-check every list whenever the card data is rebuilt (even twice in a day) or this app's list-fixing rules change */
+  const ver = () => SYNC_RULES + '|' + (DATA.at || DATA.built) + '|' + DATA.v + '|' + DATA.sets.length + '|' + DATA.cards.length + '|' + (DATA.cameos ? 'c' : '');
   if (!DATA || db.dataV === ver()) return;
   let added = 0;
   db.lists.forEach(l => { added += syncList(l).added; });
