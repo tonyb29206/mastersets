@@ -47,6 +47,10 @@ input[type=text],input[type=search],input[type=password]{height:46px;border:1px 
 .btn.small{height:40px;padding:0 12px;font-size:15px}
 .btn.danger{background:transparent;color:var(--red);border:1px solid var(--red)}
 .btn:disabled{opacity:.5}
+.btn.two{height:auto;min-height:46px;padding:7px 14px;white-space:normal;line-height:1.2;grid-column:1/-1}
+.sheet .row.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sheet .row.g2 .btn{width:100%;min-width:0}
+.btn.two small{display:block;font-weight:600;font-size:13px;opacity:.85}
 h2{font-size:20px;margin:24px 2px 10px;font-weight:700}
 .hint{color:var(--mute);font-size:14px;margin:8px 2px 0}
 .lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
@@ -1172,10 +1176,10 @@ function detail(list, cid, pv) {
     ${c.dex ? '' : `<div class="field"><span>Versions to collect for this card</span>
       ${vsort([...VORDER.filter(k => !OLDV[k]), ...c.variants, ...(c.extra || [])]).map(k => `<label class="opt"><input type="checkbox" data-v="${esc(k)}" ${c.variants.includes(k) ? 'checked' : ''}> ${esc(vlabel(k, c))}</label>`).join('')}
       <div class="add" style="margin-top:8px"><input type="text" id="xvI" placeholder="Another version, e.g. Poké Ball Reverse Holo"><button class="btn small alt" id="xvB">Add</button></div></div>`}
-    <div class="row">${removable ? '<button class="btn danger" id="rmB">Remove from list</button>'
-      : one ? `<button class="btn ${oneHid ? '' : 'danger'}" id="hideV">${oneHid ? 'Restore ' + esc(vlabel(one, c)) : 'Not part of my set: ' + esc(vlabel(one, c)) + ' only'}</button>`
-      : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn alt" id="doneB">Done</button></div>
-    ${one && !removable ? `<div class="row" style="margin-top:8px"><button class="btn small alt" id="hideB">Hide every printing of this card</button></div>` : ''}`,
+    <div class="row${one && !removable ? ' g2' : ''}">${removable ? '<button class="btn danger" id="rmB">Remove from list</button>'
+      : one ? `<button class="btn two ${oneHid ? '' : 'danger'}" id="hideV">${oneHid ? 'Restore to this list' : 'Not part of my set'}<small>${esc(vlabel(one, c))} only</small></button>
+        <button class="btn small alt" id="hideB">Hide every printing</button>`
+      : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn ${one && !removable ? 'small ' : ''}alt" id="doneB">Done</button></div>`,
   el => {
     const redo = msg => { save(); drawCards(list); updateSum(list); detail(list, cid, pv); if (msg) toast(msg); };
     const hv = el.querySelector('#hideV');
