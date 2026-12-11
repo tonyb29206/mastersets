@@ -561,6 +561,24 @@ function movedTcg(list, c) {
   }
   return !ownedKeys.length;      /* gone from the data and never ticked: drop it */
 }
+/* start the list over from the card data, like deleting and recreating it, but keep what the person did */
+function rebuildList(list) {
+  syncList(list);                                         /* first move ticks and removed printings onto today's names */
+  const old = new Map(list.cards.map(c => [c.id, c]));
+  list.cards = list.cards.filter(c => c.manual || c.added || (list.kind === 'set' && c.set.id !== list.setId));
+  syncList(list);
+  for (const c of list.cards) {
+    const o = old.get(c.id); if (!o || o === c) continue;
+    if (o.photo) c.photo = o.photo;
+    if (o.vphotos) c.vphotos = o.vphotos;
+    if (o.cameo && !c.cameo) { c.cameo = true; c.cameoNote = o.cameoNote || ''; }
+  }
+  const ids = new Set(list.cards.map(c => c.id));
+  let kept = 0;
+  for (const k of Object.keys(list.owned)) { if (ids.has(k.slice(0, k.lastIndexOf('|')))) kept++; }
+  list.refreshed = Date.now();
+  return { cards: list.cards.length, kept };
+}
 function syncList(list) {
   if (!DATA) return { added: 0, moved: 0 };
   let added = 0, moved = 0;
@@ -1382,6 +1400,8 @@ function listOptions(list) {
     <div class="field"><span>List name</span><input type="text" id="nmI" value="${esc(list.name)}"></div>
     ${(list.kind || 'master') === 'master' || list.kind === 'set' ? `<p>Last checked for new cards ${new Date(list.refreshed || list.created).toLocaleDateString()}.</p>` : ''}
     <p>${list.picsSaved ? `Pictures saved for offline use ${new Date(list.picsSaved).toLocaleDateString()}. Save again after adding cards.` : 'Pictures are not saved for offline use yet. Use “Save pictures offline” on the list.'}</p>
+    ${(list.kind || 'master') === 'master' || list.kind === 'set' ? `<div class="field"><span>Fix this list</span><button class="btn small alt" id="rbB">Rebuild from the latest card data</button>
+      <p style="font-size:14px">Same as deleting and recreating the list, but keeps your ticks, removed printings, pictures and settings.</p></div>` : ''}
     <div class="row"><button class="btn danger" id="delB">Delete list</button><button class="btn" id="svB">Save</button></div>`,
   el => {
     el.querySelector('#svB').onclick = async () => {
@@ -1399,6 +1419,8 @@ function listOptions(list) {
       }
       save(); closeSheet(); renderList();
     };
+    const rb = el.querySelector('#rbB');
+    if (rb) rb.onclick = () => { const r = rebuildList(list); save(); closeSheet(); renderList(); toast(`List rebuilt: ${r.cards} cards, ${r.kept} ticks kept`); };
     el.querySelector('#delB').onclick = async () => { if (await ask(`Delete ${list.name} and everything you've checked off?`, 'Delete')) { db.lists = db.lists.filter(l => l !== list); save(); renderHome(); toast('List deleted'); } };
   });
 }
