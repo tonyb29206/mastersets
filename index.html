@@ -94,6 +94,9 @@ h2{font-size:20px;margin:24px 2px 10px;font-weight:700}
 .chip[aria-pressed=true]{background:var(--own);border-color:var(--own);color:#fff}
 .chip[aria-pressed=true]::before{border-color:#fff;background:#fff;box-shadow:inset 0 0 0 3px var(--own)}
 select{height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;width:100%}
+.scanpick .pk .tag{color:var(--red);font-weight:700}
+.vpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.vpick .btn.on{background:#1f8f4e;color:#fff}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:12px}
 .pk{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:5px;display:flex;flex-direction:column;gap:3px;text-align:left;font-size:13px;line-height:1.25}
 .pk img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:var(--chip)}
@@ -140,6 +143,11 @@ details.inc input[type=checkbox],#incBox input[type=checkbox]{width:20px;height:
 .sheet p{margin:6px 0;color:var(--mute)}
 .field{margin-top:12px}
 .field span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.totop{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:55;width:48px;height:48px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:24px;font-weight:700;display:grid;place-items:center;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s}
+.totop.on{opacity:.95;transform:none;pointer-events:auto}
+.totop:active{filter:brightness(.85)}
+body.pv .totop{display:none}
+@media print{.totop{display:none}}
 .toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;font-size:15px;max-width:calc(100% - 24px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .toast button{flex:none;white-space:nowrap;border:0;background:var(--yel);color:#1d1d1f;border-radius:10px;height:36px;padding:0 12px;font-weight:700}
 .err{color:var(--red);font-weight:500}
@@ -1125,6 +1133,16 @@ function priceBlock(list, c) {
 }
 
 /* ---------- list ---------- */
+/* the round ↑ button at the bottom right: appears once you scroll down, takes you back to the top */
+(function () {
+  const b = document.createElement('button');
+  b.className = 'totop'; b.type = 'button'; b.setAttribute('aria-label', 'Back to top'); b.textContent = '↑';
+  b.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  document.body.appendChild(b);
+  let tick = false;
+  const upd = () => { tick = false; b.classList.toggle('on', window.scrollY > 600); };
+  window.addEventListener('scroll', () => { if (!tick) { tick = true; requestAnimationFrame(upd); } }, { passive: true });
+})();
 function openList(id) { view = { name: 'list', id }; query = ''; renderList(); window.scrollTo(0,0); }
 function renderList() {
   const list = getList(view.id); if (!list) return renderHome();
@@ -1145,6 +1163,7 @@ function renderList() {
       <select id="sortS" aria-label="Sort cards"><option value="set">Sort: set order</option><option value="hi">Sort: price, highest first</option><option value="lo">Sort: price, lowest first</option></select>
     </div>
     <div class="tools">
+      <button class="btn small" id="scanBtn">📷 Scan a card</button>
       <button class="btn small" id="printBtn">Print checklist</button>
       ${list.kind !== 'dex' ? '<button class="btn small alt" id="addBtn">Add cards</button>' : ''}
       ${(list.kind || 'master') === 'master' || list.kind === 'set' ? '<button class="btn small alt" id="refBtn">Check for new cards</button>' : ''}
@@ -1156,6 +1175,7 @@ function renderList() {
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; app.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawCards(list); });
   app.querySelector('#q').oninput = e => { query = e.target.value; drawCards(list); };
   app.querySelector('#printBtn').onclick = () => printSheet(list);
+  app.querySelector('#scanBtn').onclick = () => scanSheet(list);
   const rb = app.querySelector('#refBtn'); if (rb) rb.onclick = () => refresh(list);
   const ab = app.querySelector('#addBtn'); if (ab) ab.onclick = () => addCards(list);
   const pb = app.querySelector('#picBtn'); pb.onclick = () => savePics(list, pb);
@@ -1348,6 +1368,111 @@ function detail(list, cid, pv) {
   });
 }
 /* resize a photo to card thumbnail size so it fits in the phone's storage */
+/* ---------- scan a card: photo -> read the text on the phone (Tesseract OCR) -> match number and name -> mark owned ---------- */
+let OCR = null;
+function ocrWorker() {
+  if (OCR) return OCR;
+  OCR = new Promise((res, rej) => {
+    const go = () => window.Tesseract.createWorker('eng').then(res, rej);
+    if (window.Tesseract) return go();
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    sc.onload = go; sc.onerror = () => rej(new Error('Could not load the card reader. Scanning needs internet the first time.'));
+    document.head.appendChild(sc);
+  }).catch(e => { OCR = null; throw e; });
+  return OCR;
+}
+/* the photo, cleaned up for reading: whole card, plus the bottom strip enlarged (that's where the card number is) */
+function scanCanvases(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const mk = (sx, sy, sw, sh, w) => {
+        const cv = document.createElement('canvas'), k = w / sw; cv.width = w; cv.height = Math.round(sh * k);
+        const g = cv.getContext('2d'); g.filter = 'grayscale(1) contrast(1.5)'; g.drawImage(im, sx, sy, sw, sh, 0, 0, cv.width, cv.height); return cv;
+      };
+      const W = im.naturalWidth, H = im.naturalHeight;
+      const whole = mk(0, 0, W, H, Math.min(1600, W)), bottom = mk(0, H * 0.78, W, H * 0.22, Math.min(2000, W * 2));
+      URL.revokeObjectURL(url); res([whole, bottom]);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not open that photo.')); };
+    im.src = url;
+  });
+}
+/* score every card against what was read: number + set size is strong, the name confirms it */
+function scanMatch(list, text) {
+  const t = ' ' + clean(text) + ' ', raw = text.replace(/[|\\]/g, '/');      /* the reader often sees the / in 25/165 as | or \\ */
+  const nums = [...raw.matchAll(/(\d{1,3})\s*\/\s*(\d{2,3})/g)].map(m => [parseInt(m[1], 10), parseInt(m[2], 10)]);
+  const codes = [...raw.matchAll(/\b(SWSH|SM|XY|BW|DP|HGSS|SVP|SV|MEP|ME)\s*[-·.]?\s*(\d{1,3})\b/gi)].map(m => m[1].toUpperCase() + m[2].padStart(m[1].toUpperCase() === 'SVP' || m[1].toUpperCase() === 'MEP' ? 3 : 0, '0'));
+  const inList = new Set(list.cards.map(c => c.id));
+  const nameHit = c => { const n = clean(c.name); return n.length > 2 && t.includes(' ' + n + ' ') ? 2 : n.length > 3 && n.split(' ').some(w => w.length > 3 && !/^(basic|energy|stage|trainer|item|supporter|stadium|pokemon|tool|special)$/.test(w) && t.includes(' ' + w + ' ')) ? 1 : 0; };
+  const out = [];
+  for (const c of DATA.cards) {
+    if ((c.set.lang || 'en') !== 'en' && !inList.has(c.id)) continue;
+    const n = parseInt(c.num, 10), tot = parseInt(c.set.total, 10), code = String(c.num).toUpperCase().replace(/\s/g, '');
+    let sc = 0;
+    if (codes.some(x => x === code || x.replace(/^(\D+)0+/, '$1') === code.replace(/^(\D+)0+/, '$1'))) sc += 10;
+    else if (nums.some(([a, b]) => a === n && (b === tot || Math.abs(b - tot) <= 0))) sc += 10;
+    else if (nums.some(([a]) => a === n)) sc += 3;
+    if (!sc) continue;
+    const nh = nameHit(c); sc += nh * 4;
+    if (inList.has(c.id)) sc += 2;
+    if (sc >= 6) out.push([sc, c]);
+  }
+  out.sort((a, b) => b[0] - a[0] || b[1].set.date.localeCompare(a[1].set.date));
+  const top = out.length ? out[0][0] : 0, floor = top >= 10 ? 10 : 6;      /* weak guesses only when nothing better */
+  return { nums, codes, hits: out.filter(x => x[0] >= floor).slice(0, 12).map(x => x[1]) };
+}
+function scanSheet(list) {
+  sheet(`<h3>Scan a card</h3>
+    <p>Take a photo of the card, straight on and filling the frame. The card number at the bottom (like 25/165) needs to be readable.</p>
+    <label class="btn" style="display:grid;place-items:center">📷 Take or choose a photo<input type="file" id="scF" accept="image/*" capture="environment" hidden></label>
+    <form class="add" id="scT" style="margin-top:10px"><input type="search" id="scQ" placeholder="Or type it: Squirtle 7/165, SWSH303…" autocomplete="off" enterkeyhint="search"><button class="btn small">Find</button></form>
+    <div id="scR"></div>
+    <div class="row"><button class="btn alt" data-close>Done</button></div>`,
+  el => {
+    const R = el.querySelector('#scR');
+    const show = (text, note) => {
+      const m = scanMatch(list, text);
+      if (!m.hits.length) {
+        R.innerHTML = `<p>${note || ''}Couldn't match a card${m.nums.length || m.codes.length ? ` for ${esc([...m.nums.map(x => x.join('/')), ...m.codes].join(', '))}` : ''}. Try another photo with the number in focus, or type the number above.</p>`; return;
+      }
+      R.innerHTML = `<p>${note || ''}Tap the card you scanned:</p><div class="pick scanpick">${m.hits.map((c, i) => {
+        const inL = list.cards.some(x => x.id === c.id);
+        return `<button class="pk" data-i="${i}">${imgTag(c, false, 'loading="lazy"')}<b>${esc(c.name)}</b><small>${esc(c.set.name)} · #${esc(c.num)}${c.set.total ? '/' + esc(c.set.total) : ''}</small><small class="tag">${inL ? 'In this list' : 'Not in this list'}</small></button>`;
+      }).join('')}</div><div id="scV"></div>`;
+      R.querySelectorAll('[data-i]').forEach(b => b.onclick = () => choose(m.hits[+b.dataset.i]));
+    };
+    const choose = d => {
+      let c = list.cards.find(x => x.id === d.id);
+      const V = R.querySelector('#scV');
+      const items = c ? itemsOf(list, c) : (list.variants ? vsort([...d.variants, ...(d.extra || [])]) : ['any']);
+      V.innerHTML = `<h3 style="margin-top:14px">${esc(d.name)} · ${esc(d.set.name)} #${esc(d.num)}</h3>
+        ${c ? '' : '<p>This card isn\'t in the list yet. Picking a version adds it.</p>'}
+        <p>Which version do you have?</p><div class="vpick">${items.map(v => `<button class="btn small ${c && isOwned(list, c, v) ? 'on' : 'alt'}" data-v="${esc(v)}">${c && isOwned(list, c, v) ? '✓ ' : ''}${esc(v === 'any' ? 'Got it' : vlabel(v, d))}</button>`).join('')}</div>`;
+      V.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+        if (!c) { c = copyCard(d); c.added = true; list.cards.push(c); sortCards(list.cards); }
+        const v = b.dataset.v, on = !isOwned(list, c, v);
+        setOwned(list, c, v, on); list.updated = Date.now(); save();
+        toast(on ? `${c.name} · ${v === 'any' ? 'owned' : vlabel(v, c)} ticked off` : 'Unticked');
+        drawCards(list); updateSum(list); choose(d);
+      });
+      V.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    el.querySelector('#scT').onsubmit = e => { e.preventDefault(); const q = el.querySelector('#scQ').value.trim(); if (q) show(q); };
+    el.querySelector('#scF').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      R.innerHTML = '<div class="loading"><span class="spin"></span><span id="scP">Getting the card reader ready…</span></div>';
+      try {
+        const [worker, cvs] = await Promise.all([ocrWorker(), scanCanvases(f)]);
+        const P = R.querySelector('#scP'); if (P) P.textContent = 'Reading the card…';
+        let text = '';
+        for (const cv of cvs) { const r = await worker.recognize(cv); text += '\n' + r.data.text; }
+        show(text);
+      } catch (err) { R.innerHTML = `<p class="err">${esc(err.message || 'Could not read that photo.')}</p>`; }
+    };
+  });
+}
 function shrink(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
