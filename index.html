@@ -1081,8 +1081,27 @@ function priceRec(c) {
   return { t: DATA && Date.parse(DATA.built + 'T12:00:00') || 0, tp, weekly: true };
 }
 const tpVal = o => o ? (o.m ?? o.mid ?? o.l ?? null) : null;
-/* market price for one printing of a card, or null when TCGplayer has no matching listing */
-function priceOf(c, v) {
+/* price of one printing: a price you typed in wins, then TCGplayer, then Cardmarket (Europe, converted to dollars) */
+const myKey = (c, v) => (priceId(c) || c.id) + '|' + v;
+const myPrice = (c, v) => { const m = db.myPrices && db.myPrices[myKey(c, v)]; return m ? m.p : null; };
+function priceSrc(c, v) {
+  if (myPrice(c, v) != null) return 'mine';
+  if (tcgPrice(c, v) != null) return 'tcg';
+  if (cmPrice(c, v) != null) return 'cm';
+  return null;
+}
+function priceOf(c, v) { const m = myPrice(c, v); if (m != null) return m; const t = tcgPrice(c, v); return t != null ? t : cmPrice(c, v); }
+function cmPrice(c, v) {
+  if (String(v).includes('@') || !db.eurUsd) return null;
+  const id = priceId(c), r = id && db.prices && db.prices[id], cm = r && r.cm; if (!cm) return null;
+  let e;
+  if (v === 'any' || v === 'card') e = cm.trend ?? cm.trendHolo;
+  else if (String(v).startsWith('x:') && !/^x:1st Edition( Holo)?$/.test(v)) return null;      /* specials: Cardmarket has one price per card */
+  else e = /holo/i.test(v) ? (cm.trendHolo ?? null) : (cm.trend ?? null);
+  return e != null ? Math.round(e * db.eurUsd * 100) / 100 : null;
+}
+/* TCGplayer market price for one printing, or null when TCGplayer has no matching listing */
+function tcgPrice(c, v) {
   if (String(v).includes('@')) return null;                 /* prices are for English printings */
   const p = priceRec(c); if (!p) return null;
   if (v === 'any' || v === 'card') {
@@ -1126,6 +1145,11 @@ async function updatePrices(list, btn) {
   }
   const todo = [...ids].filter(([id]) => !(db.prices[id] && Date.now() - db.prices[id].t < 6 * 3600e3));
   let done = 0, ok = 0, fail = 0; btn.disabled = true;
+  /* euro to dollar rate, for Cardmarket prices of cards TCGplayer doesn't price */
+  try {
+    const r = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD');
+    if (r.ok) { const j = await r.json(), x = (j.rates && j.rates.USD) || j.rate; if (x > 0.5 && x < 2) { db.eurUsd = x; db.eurUsdAt = Date.now(); } }
+  } catch (e) {}
   await pool(todo, 6, async ([id, tid]) => {
     try {
       const r = await fetch('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(tid));
@@ -1150,18 +1174,40 @@ function priceBlock(list, c) {
   const q = encodeURIComponent([c.dex && c.pick ? c.name : c.name, c.dex ? (c.pick && c.pick.set) : c.set.name].filter(Boolean).join(' '));
   const dc = DATA && DATA.byId.get(id), pid = (c.pid || (dc && dc.pid));
   const link = `<a class="btn small alt" href="${pid ? `https://www.tcgplayer.com/product/${pid}` : `https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=${q}`}" target="_blank" rel="noopener">${pid ? 'Open on TCGplayer' : 'Find it on TCGplayer'}</a>`;
-  if (!id) return '';
-  if (!p) return `<div class="field"><span>Price</span><p>No price saved yet. Use Update prices on the list.</p><div class="row" style="margin-top:0">${link}</div></div>`;
   const rows = itemsOf(list, c).map(v => {
-    const val = priceOf(c, v); const label = v === 'any' || v === 'card' ? 'Lowest printing' : vlabel(v, c);
-    return `<tr><td>${esc(label)}</td><td class="num">${val == null ? '<span class="mute">no listing</span>' : esc(money(val))}</td></tr>`;
+    const val = priceOf(c, v), src = priceSrc(c, v); const label = v === 'any' || v === 'card' ? (c.dex ? 'This card' : 'Lowest printing') : vlabel(v, c);
+    const tag = src === 'mine' ? ' <span class="mute">yours</span>' : src === 'cm' ? ' <span class="mute">Cardmarket</span>' : '';
+    return `<tr><td>${esc(label)}</td><td class="num">${val == null ? '<span class="mute">no price</span>' : esc(money(val)) + tag}</td><td class="num"><button class="btn small alt" data-myp="${esc(v)}" aria-label="Set your own price for ${esc(label)}">✎</button></td></tr>`;
   }).join('');
+  const nm = [c.name, c.dex ? (c.pick && c.pick.set) : c.set.name, c.dex ? (c.pick && c.pick.num) : c.num].filter(Boolean).join(' ');
+  const look = `<a class="btn small alt" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(nm)}&LH_Sold=1&LH_Complete=1" target="_blank" rel="noopener">eBay sold</a>
+    <a class="btn small alt" href="https://www.pricecharting.com/search-products?type=prices&q=${encodeURIComponent(nm)}" target="_blank" rel="noopener">PriceCharting</a>`;
+  if (!p) return `<div class="field"><span>Price</span><table class="ptab">${rows}</table><p style="font-size:13px">No TCGplayer price saved yet. Tap Update prices on the list, look it up below, or tap ✎ to type in a price you found.</p><div class="row" style="margin-top:0">${link}${look}</div></div>`;
   const all = p.weekly ? '' : Object.entries(p.tp).map(([k, o]) => `${esc(k)} ${esc(money(o.l))}–${esc(money(o.h))}`).join(' · ');
   return `<div class="field"><span>TCGplayer market price · ${p.weekly ? 'weekly, ' : ''}${esc(new Date(p.t).toLocaleDateString())}</span>
     <table class="ptab">${rows}</table>
     ${all ? `<p style="font-size:13px">Low–high listings: ${all}</p>` : p.weekly ? '<p style="font-size:13px">Updated weekly with the card data. Tap Update prices on the list for today\'s prices.</p>' : '<p>TCGplayer has no listing for this card.</p>'}
     ${p.cm && (p.cm.trend != null || p.cm.trendHolo != null) ? `<p style="font-size:13px">Cardmarket (Europe) trend: ${p.cm.trend != null ? '€' + p.cm.trend.toFixed(2) : ''}${p.cm.trendHolo != null ? ' · holo €' + p.cm.trendHolo.toFixed(2) : ''}</p>` : ''}
-    <div class="row" style="margin-top:0">${link}</div></div>`;
+    <p style="font-size:13px">Missing or wrong? Look it up, then tap ✎ to type in the price you found.</p>
+    <div class="row" style="margin-top:0">${link}${look}</div></div>`;
+}
+/* ✎ next to a price: type your own price for that printing (blank clears it) */
+function bindMyPrices(el, list, c, redo) {
+  el.querySelectorAll('[data-myp]').forEach(b => b.onclick = () => {
+    const v = b.dataset.myp, td = b.closest('tr').children[1], cur = myPrice(c, v);
+    td.innerHTML = `<input type="text" inputmode="decimal" class="myp" value="${cur != null ? cur : ''}" placeholder="$" aria-label="Your price" style="width:84px">`;
+    b.textContent = 'Save';
+    const inp = td.querySelector('input'); inp.focus();
+    const done = () => {
+      const t = inp.value.replace(/[$,\s]/g, ''), n = parseFloat(t);
+      db.myPrices = db.myPrices || {};
+      if (!t) delete db.myPrices[myKey(c, v)];
+      else if (isFinite(n) && n >= 0) db.myPrices[myKey(c, v)] = { p: Math.round(n * 100) / 100, t: Date.now() };
+      else return toast('Type a price like 12.50');
+      save(); drawCards(list); updateSum(list); redo(t ? 'Your price saved' : 'Your price cleared');
+    };
+    b.onclick = done; inp.onkeydown = e => { if (e.key === 'Enter') done(); };
+  });
 }
 
 /* ---------- list ---------- */
@@ -1273,7 +1319,7 @@ function itemHtml(list, c, v) {
     <div class="nm">${esc(c.name)}</div>
     <div class="meta">${esc(metaText(c))}</div>
     ${c.cameo ? `<div class="meta cam">Cameo${c.cameoNote ? ': ' + esc(c.cameoNote) : ''}</div>` : ''}
-    ${label || pr != null ? `<div class="pv"><span>${esc(label)}</span>${pr != null ? `<b>${esc(money(pr))}</b>` : ''}</div>` : ''}
+    ${label || pr != null ? `<div class="pv"><span>${esc(label)}</span>${pr != null ? `<b${v !== null && priceSrc(c, v) !== 'tcg' ? ` title="${priceSrc(c, v) === 'mine' ? 'Your price' : 'Cardmarket price, in dollars'}"` : ''}>${esc(money(pr))}${v !== null && priceSrc(c, v) === 'mine' ? '*' : v !== null && priceSrc(c, v) === 'cm' ? '≈' : ''}</b>` : ''}</div>` : ''}
     ${v === null ? `<button class="btn small alt own" data-detail="${esc(c.id)}">Restore…</button>` :
       hidV(list, c, v) ? `<button class="btn small alt own" data-restore="${esc(c.id)}" data-v="${esc(v)}">Restore</button>` :
       `<button class="own" data-card="${esc(c.id)}" data-chip="${esc(v)}" aria-pressed="${own}">${own ? 'Owned' : 'Mark owned'}</button>`}
@@ -1344,6 +1390,7 @@ function detail(list, cid, pv) {
       : `<button class="btn ${hid ? '' : 'danger'}" id="hideB">${hid ? 'Restore to this list' : c.dex ? 'Skip this Pokémon' : 'Not part of my set'}</button>`}<button class="btn ${one && !removable ? 'small ' : ''}alt" id="doneB">Done</button></div>`,
   el => {
     const redo = msg => { save(); drawCards(list); updateSum(list); detail(list, cid, pv); if (msg) toast(msg); };
+    bindMyPrices(el, list, c, redo);
     const hv = el.querySelector('#hideV');
     if (hv) hv.onclick = () => { const k = c.id + '|' + one; if (oneHid) delete list.hidden[k]; else { list.hidden[k] = true; delete list.owned[k]; } save(); closeSheet(); drawCards(list); updateSum(list); toast(oneHid ? 'Restored' : vlabel(one, c) + ' removed from this list. Find it under Hidden.'); };
     el.querySelectorAll('[data-v]').forEach(i => i.onchange = () => {
