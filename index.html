@@ -140,6 +140,10 @@ details.inc input[type=checkbox],#incBox input[type=checkbox]{width:20px;height:
 .sheet p{margin:6px 0;color:var(--mute)}
 .field{margin-top:12px}
 .field span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;padding:12px 14px}
+.totals small{display:block;font-size:12px;color:var(--mute)}
+.totals b{font-size:20px}
+.tile small.val{display:block;color:light-dark(#1f8f4e,#3ccf7a);font-weight:600}
 .totop{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:55;width:48px;height:48px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:24px;font-weight:700;display:grid;place-items:center;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s}
 .totop.on{opacity:.95;transform:none;pointer-events:auto}
 .totop:active{filter:brightness(.85)}
@@ -986,11 +990,16 @@ function renderHome() {
       <div id="addStatus"></div>
     </form>
     <h2>Your lists</h2>
+    ${(() => {      /* what every list together is worth, and what finishing them all would cost */
+      const vs = lists.map(listValue), own = vs.reduce((a, v) => a + v.own, 0), need = vs.reduce((a, v) => a + v.need, 0);
+      return vs.some(v => v.priced) ? `<div class="panel totals"><div><small>Owned worth</small><b>${esc(money(own))}</b></div><div><small>To finish all lists</small><b>${esc(money(need))}</b></div><div><small>All lists complete</small><b>${esc(money(own + need))}</b></div></div>` : '';
+    })()}
     ${lists.length ? `<div class="lists">${lists.map(l => {
-      const s = stats(l); const pic = l.cards.find(c => !l.hidden[c.id] && cardState(l,c).got < cardState(l,c).total) || l.cards[l.cards.length-1];
+      const s = stats(l), lv = listValue(l); const pic = l.cards.find(c => !l.hidden[c.id] && cardState(l,c).got < cardState(l,c).total) || l.cards[l.cards.length-1];
       const kind = { set: 'Set', dex: 'Pokédex', custom: 'Custom' }[l.kind];
       return `<button class="tile" data-open="${esc(l.id)}">${pic && pics(pic).length ? imgTag(pic, false, 'loading="lazy"') : '<span class="ph"></span>'}
         <span style="flex:1"><b>${esc(l.name)}</b><small>${kind ? kind + ' · ' : ''}${!s.total ? 'Empty' : s.need ? `${s.need} still needed` : 'Complete!'} · ${s.got}/${s.total}</small>
+        ${lv.priced ? `<small class="val">Owned ${esc(money(lv.own))} · ${esc(money(lv.need))} to finish</small>` : ''}
         <span class="bar ${s.need || !s.total ? '' : 'done'}"><i style="width:${s.pct}%"></i></span></span></button>`; }).join('')}</div>`
     : `<div class="panel empty"><b>No lists yet</b>Start your first list above.</div>`}`;
   const form = app.querySelector('#addForm'), st = form.querySelector('#addStatus'), go = form.querySelector('#goBtn');
