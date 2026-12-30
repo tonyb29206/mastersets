@@ -242,10 +242,45 @@ let db = { lists: [], sets: {} };
 try { const raw = localStorage.getItem(KEY); if (raw) db = Object.assign(db, JSON.parse(raw)); } catch (e) {}
 ['apiKey','source','sdxKey','sdxTeam'].forEach(k => delete db[k]);    /* old sources removed */
 db.sets = db.sets || {};
+/* Lists are kept in the phone's IndexedDB storage, which has far more room than the old 5 MB localStorage
+   (big set lists and pasted photos used to fill that up, and then nothing new would save). */
+const IDB = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => {
+    if (!('indexedDB' in window)) return rej(new Error('no IndexedDB'));
+    const r = indexedDB.open('mastersets', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked'));
+  }).catch(e => { p = null; throw e; }));
+  const tx = (mode, fn) => open().then(d => new Promise((res, rej) => {
+    const t = d.transaction('kv', mode), q = fn(t.objectStore('kv'));
+    t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('aborted'));
+  }));
+  return { get: k => tx('readonly', s => s.get(k)), put: (k, v) => tx('readwrite', s => s.put(v, k)) };
+})();
+let useIDB = true, saveWarned = false;
 const save = () => {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); }
-  catch (e) { toast('Could not save on this device. Export a backup from Settings.'); }
+  if (useIDB) {
+    let json; try { json = JSON.stringify(db); } catch (e) { return; }
+    IDB.put('db', json).then(() => {
+      saveWarned = false;
+      try { if (localStorage.getItem(KEY) !== null) localStorage.removeItem(KEY); } catch (e) {}      /* moved: free the old space */
+    }).catch(() => { useIDB = false; saveLocal(); });
+    return;
+  }
+  saveLocal();
 };
+function saveLocal() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); saveWarned = false; }
+  catch (e) { if (!saveWarned) { saveWarned = true; toast('This phone is out of room for your lists. Export a backup from Settings, then remove pasted photos or old lists.'); } }
+}
+async function loadSaved() {
+  try {
+    const raw = await IDB.get('db');
+    if (raw) { db = Object.assign({ lists: [], sets: {} }, JSON.parse(raw)); db.sets = db.sets || {}; return; }
+    if (db.lists.length) save();      /* first run of this version: copy the lists over from localStorage */
+  } catch (e) { useIDB = false; }
+}
 
 let view = { name: 'home' };
 let showPrices = false, filter = 'need', sortMode = 'set', query = '', busy = null, undoState = null, toastTimer;
@@ -1849,8 +1884,10 @@ document.getElementById('pvPrint').onclick = tryPrint;
 document.getElementById('setBtn').onclick = settings;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSheet(); closePreview(); } });
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
-renderHome();
-loadData().then(() => { syncAll(); if (view.name === 'list') renderList(); else if (!document.querySelector('.scrim')) renderHome(); });
+loadSaved().then(() => {
+  renderHome();
+  loadData().then(() => { syncAll(); if (view.name === 'list') renderList(); else if (!document.querySelector('.scrim')) renderHome(); });
+});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
